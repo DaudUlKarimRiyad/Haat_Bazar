@@ -11,23 +11,21 @@ from typing_extensions import Annotated
 from sqlalchemy import or_
 from sqlmodel import func, select
 
-from app.access import ADMIN, CONSUMER, GROWER, Admin, DB, audit, public_account, public_session, revoke_all, visible_groups
+from app.access import ADMIN, CONSUMER, GROWER, Admin, DB, audit, public_account, public_session, revoke_all
 from app.auth import Input
-from app.groups import delete_group
 from app.listings.models import ProductListing
-from app.models import Account, Activity, GrowerGroup, LoginSession, Order, OrderItem, SalesMemo, SharedBatch, now
+from app.models import Account, Activity, LoginSession, Order, OrderItem, SalesMemo, now
 from app.orders import aggregate_grower_sales, serialize_memo, serialize_order
 
 router = APIRouter(prefix="/api/v1/admin", tags=["administration"])
-Resource = Literal["users", "records", "groups", "activity"]
-MODELS = {"users": Account, "records": ProductListing, "groups": GrowerGroup, "activity": Activity}
+Resource = Literal["users", "records", "activity"]
+MODELS = {"users": Account, "records": ProductListing, "activity": Activity}
 SEARCH = {
     "users": [Account.email, Account.name, Account.id],
     "records": [ProductListing.commodity_name, ProductListing.farmer_name, ProductListing.hub_name, ProductListing.id, ProductListing.farmer_id],
-    "groups": [GrowerGroup.name, GrowerGroup.owner_id, GrowerGroup.id],
     "activity": [Activity.event, Activity.actor, Activity.target, Activity.detail, Activity.ip, Activity.browser],
 }
-ORDER = {"users": Account.created, "records": ProductListing.created_at, "groups": GrowerGroup.created, "activity": Activity.time}
+ORDER = {"users": Account.created, "records": ProductListing.created_at, "activity": Activity.time}
 
 class Filters:
     def __init__(self, search: str = "", role: Optional[Literal["admin", "grower", "consumer"]] = None,
@@ -53,8 +51,6 @@ class Filters:
                 query = query.where(ProductListing.is_active == (self.status == "active"))
             if self.owner:
                 query = query.where(ProductListing.farmer_id == self.owner)
-        if resource == "groups" and self.owner:
-            query = query.where(GrowerGroup.owner_id == self.owner)
         if resource == "activity":
             if self.event:
                 query = query.where(Activity.event == self.event)
@@ -79,13 +75,11 @@ def overview(db: DB, admin: Admin):
         "consumers": count(db, select(Account).where(Account.role == CONSUMER)),
         "banned": count(db, select(Account).where(Account.banned == True)),
         "records": count(db, select(ProductListing)),
-        "groups": count(db, select(GrowerGroup)),
         "orders": count(db, select(Order)),
         "memos": count(db, select(SalesMemo)),
         "total_sales": round(float(total_sales or 0.0), 2),
         "new_users": count(db, select(Account).where(Account.created >= since)),
         "new_records": count(db, select(ProductListing).where(ProductListing.created_at >= datetime.fromtimestamp(since, timezone.utc).isoformat())),
-        "new_groups": count(db, select(GrowerGroup).where(GrowerGroup.created >= since)),
         "new_orders": count(db, select(Order).where(Order.created_at >= since)),
     }
 
@@ -105,7 +99,6 @@ def user_detail(uid: str, admin: Admin, db: DB):
         raise HTTPException(404, "Account not found.")
     return {"user": public_account(user),
             "records": db.exec(select(ProductListing).where(ProductListing.farmer_id == uid)).all(),
-            "groups": db.exec(select(GrowerGroup).where(GrowerGroup.id.in_(visible_groups(user)))).all(),
             "orders": [serialize_order(db, o) for o in db.exec(select(Order).where(Order.consumer_id == uid)
                        .order_by(Order.created_at.desc()))],
             "memos": [serialize_memo(m) for m in db.exec(select(SalesMemo).where(SalesMemo.farmer_id == uid)
@@ -267,17 +260,10 @@ def delete_memo(memo_id: str, admin: Admin, request: Request, db: DB):
     db.commit()
 
 @router.post("/{resource}/delete", status_code=204)
-def moderate(resource: Literal["records", "groups"], data: Selection, admin: Admin, request: Request, db: DB):
+def moderate(resource: Literal["records"], data: Selection, admin: Admin, request: Request, db: DB):
     for row in locked(db, MODELS[resource], data.ids):
         audit(db, request, "delete", admin.id, row.id, resource)
-        if resource == "groups":
-            delete_group(db, row)
-        else:
-            shared = db.get(SharedBatch, row.id)
-            if shared:
-                db.delete(shared)
-                db.flush()
-            db.delete(row)
+        db.delete(row)
     db.commit()
 
 def serialize(row):

@@ -1,4 +1,4 @@
-// Haat_Bazar Product Batch Listing Types & Interfaces
+// Haat_Bazar Product Listing Types & Interfaces
 
 export type QualityGrade = "GRADE_A" | "GRADE_B" | "GRADE_C_PROCESSING"
 
@@ -14,8 +14,6 @@ export interface ProductListing {
   id: string
   can_update?: boolean
   can_delete?: boolean
-  group_id?: string
-  assignee?: string
   farmer_id?: string
   farmer_name: string
   hub_id?: string

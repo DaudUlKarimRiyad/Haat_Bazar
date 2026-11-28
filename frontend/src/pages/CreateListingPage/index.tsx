@@ -1,27 +1,21 @@
 import { ArrowLeftOutlined, PlusCircleOutlined } from "@ant-design/icons"
 import { App as AntApp, Button, Card, Flex, Typography } from "antd"
 import { useState } from "react"
-import { useNavigate, useSearchParams } from "react-router"
+import { useNavigate } from "react-router"
 import { ListingForm } from "../../components/ListingForm"
 import { apiService } from "../../services/api"
 import type { ListingInput } from "../../types/listing"
 
-import { useRemote } from "../../components/Remote"
-import type { Group } from "../Groups"
-
 export function CreateListingPage() {
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const [group, setGroup] = useState(params.get("group") || "")
-  const groups = useRemote<Group[]>("/groups")
   const { message } = AntApp.useApp()
   const [submitting, setSubmitting] = useState(false)
 
   const handleCreate = async (data: ListingInput) => {
     setSubmitting(true)
     try {
-      const created = await apiService.createListing({ ...data, group_id: group || undefined })
-      message.success(`Produce batch '${created.commodity_name}' published successfully!`)
+      const created = await apiService.createListing(data)
+      message.success(`Product '${created.commodity_name}' published successfully!`)
       navigate(`/listings/${created.id}`)
     } catch (err) {
       message.error(err instanceof Error ? err.message : "Failed to publish listing")
@@ -39,7 +33,7 @@ export function CreateListingPage() {
         onClick={() => navigate("/")}
         style={{ paddingLeft: 0, marginBottom: 16 }}
       >
-        Back to Batch Listings
+        Back to Products
       </Button>
 
       <Card
@@ -49,7 +43,7 @@ export function CreateListingPage() {
             <PlusCircleOutlined style={{ color: "#52c41a", fontSize: 20 }} />
             <div>
               <Typography.Title level={3} style={{ margin: 0 }}>
-                List New Produce Batch
+                List New Product
               </Typography.Title>
               <Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: "normal" }}>
                 Connect rural farmers directly with households and wholesale institutions
@@ -58,18 +52,11 @@ export function CreateListingPage() {
           </Flex>
         }
       >
-        <label className="group-picker">Batch access
-          <select value={group} onChange={e => setGroup(e.target.value)}>
-            <option value="">Private</option>{groups.data?.filter(g => g.create_batches).map(g =>
-              <option value={g.id} key={g.id}>{g.name}</option>)}
-          </select>
-        </label>
-        {groups.error && <p role="alert">{groups.error}</p>}
         <ListingForm
           onSubmit={handleCreate}
           onCancel={() => navigate("/")}
           loading={submitting}
-          submitText="Publish Batch to Marketplace (POST)"
+          submitText="Publish Product to Marketplace"
         />
       </Card>
     </div>

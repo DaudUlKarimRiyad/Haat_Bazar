@@ -7,8 +7,7 @@ from app.database import engine, sample_listings
 from app.models import Account, now
 
 AUTH = "/api/v1/auth"
-BATCH = "/api/v1/listings"
-GROUP = "/api/v1/groups"
+LISTINGS = "/api/v1/listings"
 ADMIN = "/api/v1/admin"
 
 def payload():
@@ -24,13 +23,13 @@ def promote(client, user, password):
 
 def test_tokens_sessions_and_password(client, account):
     http, user, pwd = account("Alice")
-    assert client.get(BATCH).status_code == 401
+    assert client.get(LISTINGS).status_code == 401
     token = http.headers["Authorization"].split()[1]
     claims = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
     assert 0 < claims["exp"] - claims["iat"] <= 900
     for invalid in ["invalid", jwt.encode(claims, "invalid-key"*4, algorithm="HS256"),
                     jwt.encode({**claims, "exp":now()-1}, JWT_SECRET, algorithm="HS256")]:
-        assert client.get(BATCH, headers={"Authorization": "Bearer "+invalid}).status_code == 401
+        assert client.get(LISTINGS, headers={"Authorization": "Bearer "+invalid}).status_code == 401
     original = http.cookies.get("haat_refresh")
     assert http.post(AUTH+"/refresh").status_code == 200
     client.cookies.set("haat_refresh", original)
@@ -38,42 +37,30 @@ def test_tokens_sessions_and_password(client, account):
     assert http.put(AUTH+"/password", json={"current_password":"wrong","new_password":pwd+"!"}).status_code == 400
     assert http.patch(AUTH+"/profile", json={"name":"Updated name"}).json()["name"] == "Updated name"
     assert http.put(AUTH+"/password", json={"current_password":pwd,"new_password":pwd+"!"}).status_code == 204
-    assert http.get(BATCH).status_code == 401
+    assert http.get(LISTINGS).status_code == 401
     assert http.post(AUTH+"/login",json={"email":user["email"],"password":pwd}).status_code == 401
     res = http.post(AUTH+"/login",json={"email":user["email"],"password":pwd+"!"})
     http.headers["Authorization"] = "Bearer "+res.json()["access_token"]
     assert http.get(AUTH+"/sessions").json()[0]["id"] == res.json()["session_id"]
     assert http.post(AUTH+"/logout").status_code == 204
-    assert http.get(BATCH).status_code == 401
+    assert http.get(LISTINGS).status_code == 401
     assert http.post(AUTH+"/refresh").status_code == 401
 
-def test_private_and_shared_access(account):
-    owner, _, _ = account("Owner")
-    member, user, _ = account("Member")
-    bid = owner.post(BATCH,json=payload()).json()["id"]
-    assert member.get(BATCH).json()["total"] == 0
-    assert member.get(f"{BATCH}/{bid}").status_code == 404
-    assert member.delete(f"{BATCH}/{bid}").status_code == 404
-    gid = owner.post(GROUP,json={"name":"Cooperative"}).json()["id"]
-    group = f"{GROUP}/{gid}"
-    assert member.post(BATCH,json={**payload(),"group_id":gid}).status_code == 404
-    assert owner.put(group+"/members",json={"email":user["email"],"create_batches":True}).status_code == 204
-    bid = member.post(BATCH,json={**payload(),"group_id":gid}).json()["id"]
-    assert member.get(f"{BATCH}/{bid}").status_code == 200
-    assert member.patch(f"{BATCH}/{bid}",json={"available_qty_kg":1}).status_code == 403
-    assert member.delete(f"{BATCH}/{bid}").status_code == 403
-    assert member.patch(group,json={"name":"Other"}).status_code == 403
-    assert member.put(group+"/members",json={"email":user["email"]}).status_code == 403
-    assignment = f"{group}/batches/{bid}/assignment"
-    assert member.put(assignment,json={"user_id":user["id"]}).status_code == 403
-    owner.put(group+"/members",json={"email":user["email"],"update_batches":True,"assign_batches":True})
-    assert member.put(assignment,json={"user_id":user["id"]}).status_code == 204
-    assert member.patch(f"{BATCH}/{bid}",json={"available_qty_kg":1}).status_code == 200
-    assert member.patch(f"{BATCH}/{bid}",json={"commodity_name":"Rename"}).status_code == 403
-    assert owner.delete(group+"/members/"+user["id"]).status_code == 204
-    assert member.get(f"{BATCH}/{bid}").status_code == 404
-    assert owner.delete(group).status_code == 204
-    assert owner.get(f"{BATCH}/{bid}").status_code == 404
+def test_individual_grower_ownership(account):
+    farmer1, _, _ = account("FarmerOne")
+    farmer2, _, _ = account("FarmerTwo")
+    pid = farmer1.post(LISTINGS, json=payload()).json()["id"]
+    assert farmer2.get(LISTINGS).json()["total"] == 0
+    assert farmer2.get(f"{LISTINGS}/{pid}").status_code == 404
+    assert farmer2.patch(f"{LISTINGS}/{pid}", json={"available_qty_kg": 1}).status_code == 404
+    assert farmer2.delete(f"{LISTINGS}/{pid}").status_code == 404
+    updated = farmer1.patch(f"{LISTINGS}/{pid}", json={"commodity_name": "Updated Potato", "available_qty_kg": 1})
+    assert updated.status_code == 200
+    assert updated.json()["commodity_name"] == "Updated Potato"
+    assert updated.json()["can_update"] is True
+    assert updated.json()["can_delete"] is True
+    assert farmer1.delete(f"{LISTINGS}/{pid}").status_code == 204
+    assert farmer1.get(f"{LISTINGS}/{pid}").status_code == 404
 
 def test_admin_actions_exports_security(account):
     admin, a, pwd = account("Admin")
@@ -85,9 +72,9 @@ def test_admin_actions_exports_security(account):
     assert admin.put(ADMIN+"/users/"+a["id"]+"/role",json={"role":"grower"}).status_code == 403
     ban = {"ids":[g["id"],b["id"]],"banned":True,"reason":"Review"}
     assert admin.post(ADMIN+"/users/status",json=ban).status_code == 403
-    assert grower.get(BATCH).status_code == 200
+    assert grower.get(LISTINGS).status_code == 200
     assert admin.post(ADMIN+"/users/status",json={**ban,"ids":[g["id"]]}).status_code == 204
-    assert grower.get(BATCH).status_code == 401
+    assert grower.get(LISTINGS).status_code == 401
     assert grower.post(AUTH+"/refresh").status_code == 401
     assert grower.post(AUTH+"/login",json={"email":g["email"],"password":pwd}).status_code == 401
     assert admin.get(ADMIN+"/security").json()["by_account"][0]["value"] == g["email"]
@@ -100,24 +87,18 @@ def test_admin_actions_exports_security(account):
     assert detail["sessions"][0]["revoked"] and "digest" not in detail["sessions"][0]
     assert admin.post(ADMIN+"/users/status",json={**ban,"ids":[g["id"]],"banned":False}).status_code == 204
 
-def test_moderation_existing_batch_sharing_and_lockout(account):
+def test_admin_moderation_validation_and_lockout(account):
     owner, _, _ = account("Owner")
-    member, user, _ = account("Member")
+    other, user, _ = account("OtherFarmer")
     admin, a, pwd = account("Admin")
     promote(admin,a,pwd)
-    group = owner.post(GROUP,json={"name":"Market growers"}).json()["id"]
-    path = f"{GROUP}/{group}"
-    owner.put(path+"/members",json={"email":user["email"],"create_batches":True})
-    bid = owner.post(BATCH,json=payload()).json()["id"]
-    assert member.post(path+"/batches/"+bid).status_code == 404
-    assert owner.post(path+"/batches/"+bid).status_code == 204
-    assert member.get(BATCH+"/"+bid).status_code == 200
-    assert admin.post(ADMIN+"/records/delete",json={"ids":[bid,"absent"]}).status_code == 404
-    assert owner.get(BATCH+"/"+bid).status_code == 200
-    assert admin.post(ADMIN+"/groups/delete",json={"ids":[group]}).status_code == 204
-    assert owner.get(BATCH+"/"+bid).status_code == 404
+    pid = owner.post(LISTINGS,json=payload()).json()["id"]
+    assert admin.post(ADMIN+"/records/delete",json={"ids":[pid,"absent"]}).status_code == 404
+    assert owner.get(LISTINGS+"/"+pid).status_code == 200
+    assert admin.post(ADMIN+"/records/delete",json={"ids":[pid]}).status_code == 204
+    assert owner.get(LISTINGS+"/"+pid).status_code == 404
     assert admin.get(ADMIN+"/activity?event=delete").json()["total"] == 1
-    assert owner.post(BATCH,json={**payload(),"harvest_date":"2026-02-31"}).status_code == 422
+    assert owner.post(LISTINGS,json={**payload(),"harvest_date":"2026-02-31"}).status_code == 422
     for _ in range(10):
-        assert member.post(AUTH+"/login",json={"email":user["email"],"password":"incorrect"}).status_code == 401
-    assert member.post(AUTH+"/login",json={"email":user["email"],"password":"incorrect"}).status_code == 429
+        assert other.post(AUTH+"/login",json={"email":user["email"],"password":"incorrect"}).status_code == 401
+    assert other.post(AUTH+"/login",json={"email":user["email"],"password":"incorrect"}).status_code == 429

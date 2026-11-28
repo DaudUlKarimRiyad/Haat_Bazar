@@ -2,7 +2,8 @@ from sqlmodel import Session, select
 
 from app import database, firebase
 from app.database import engine
-from app.models import Account, GrowerGroup, Member, Order, SharedBatch
+from app.listings.models import ProductListing
+from app.models import Account, LoginSession, Order, OrderItem
 
 
 class _FakeDocSnap:
@@ -74,10 +75,7 @@ def test_migrate_and_hydrate_full_database(monkeypatch, account):
     monkeypatch.setattr(firebase, "get_firestore_client", lambda: fake_db)
 
     grower, g_user, _ = account("SyncGrower", role="grower")
-    _, m_user, _ = account("SyncMember", role="grower")
-    gid = grower.post("/api/v1/groups", json={"name": "Sync Coop"}).json()["id"]
-    grower.put(f"/api/v1/groups/{gid}/members", json={"email": m_user["email"], "create_batches": True})
-    bid = grower.post("/api/v1/listings", json={
+    pid = grower.post("/api/v1/listings", json={
         "commodity_name": "Sync Potato",
         "category": "Tubers",
         "farmer_name": "SyncGrower",
@@ -90,19 +88,14 @@ def test_migrate_and_hydrate_full_database(monkeypatch, account):
         "grade": "GRADE_A",
         "harvest_date": "2026-11-10",
         "is_active": True,
-        "group_id": gid,
     }).json()["id"]
 
     with Session(engine) as db:
         counts = firebase.migrate_sql_to_firestore(db)
 
-    assert counts["account"] == 2
-    assert counts["growergroup"] == 1
-    assert counts["member"] == 1
-    assert counts["sharedbatch"] == 1
+    assert counts["account"] == 1
     assert counts[firebase.FIRESTORE_COLLECTION] == 1
-    assert f"{gid}__{m_user['id']}" in fake_db.collections_data["member"]
-    assert bid in fake_db.collections_data["sharedbatch"]
+    assert pid in fake_db.collections_data[firebase.FIRESTORE_COLLECTION]
 
     # Clear SQL tables and hydrate back from fake Firestore
     with Session(engine) as db:
@@ -113,15 +106,11 @@ def test_migrate_and_hydrate_full_database(monkeypatch, account):
         assert db.exec(select(Account)).first() is None
         restored = firebase.hydrate_sql_from_firestore(db)
 
-    assert restored["account"] == 2
-    assert restored["growergroup"] == 1
-    assert restored["member"] == 1
-    assert restored["sharedbatch"] == 1
+    assert restored["account"] == 1
+    assert restored[firebase.FIRESTORE_COLLECTION] == 1
     with Session(engine) as db:
         assert db.get(Account, g_user["id"]) is not None
-        assert db.get(GrowerGroup, gid) is not None
-        assert db.get(Member, (gid, m_user["id"])) is not None
-        assert db.get(SharedBatch, bid) is not None
+        assert db.get(ProductListing, pid) is not None
 
 
 def test_hydrate_skips_orphaned_records_and_deduplicates_accounts(monkeypatch, account):
@@ -130,19 +119,18 @@ def test_hydrate_skips_orphaned_records_and_deduplicates_accounts(monkeypatch, a
     monkeypatch.setattr(database, "FIRESTORE_SYNC_ENABLED", True)
     monkeypatch.setattr(firebase, "get_firestore_client", lambda: fake_db)
 
-    grower, g_user, _ = account("CoopOwner", role="grower")
-    admin, a_user, a_pwd = account("CoopAdmin", role="grower")
+    grower, _, _ = account("SoloGrower", role="grower")
+    admin, a_user, a_pwd = account("SoloAdmin", role="grower")
     with Session(engine) as db:
         db.get(Account, a_user["id"]).role = "admin"
         db.commit()
     a_login = admin.post("/api/v1/auth/login", json={"email": a_user["email"], "password": a_pwd}).json()
     admin.headers["Authorization"] = "Bearer " + a_login["access_token"]
 
-    gid = grower.post("/api/v1/groups", json={"name": "Coop Alpha"}).json()["id"]
     payload = {
-        "commodity_name": "Shared Tomato",
+        "commodity_name": "Fresh Tomato",
         "category": "Vegetables",
-        "farmer_name": "CoopOwner",
+        "farmer_name": "SoloGrower",
         "hub_name": "Bogura Central Hub",
         "total_yield_kg": 100.0,
         "available_qty_kg": 80.0,
@@ -152,21 +140,16 @@ def test_hydrate_skips_orphaned_records_and_deduplicates_accounts(monkeypatch, a
         "grade": "GRADE_A",
         "harvest_date": "2026-11-10",
         "is_active": True,
-        "group_id": gid,
     }
-    bid = grower.post("/api/v1/listings", json=payload).json()["id"]
-    bid2 = grower.post("/api/v1/listings", json={**payload, "commodity_name": "Admin Deleted Tomato"}).json()["id"]
+    pid = grower.post("/api/v1/listings", json=payload).json()["id"]
+    pid2 = grower.post("/api/v1/listings", json={**payload, "commodity_name": "Admin Deleted Tomato"}).json()["id"]
 
-    assert bid in fake_db.collections_data["sharedbatch"]
-    assert bid2 in fake_db.collections_data["sharedbatch"]
+    assert grower.delete(f"/api/v1/listings/{pid}").status_code == 204
+    assert pid not in fake_db.collections_data[firebase.FIRESTORE_COLLECTION]
+    assert admin.post("/api/v1/admin/records/delete", json={"ids": [pid2]}).status_code == 204
+    assert pid2 not in fake_db.collections_data[firebase.FIRESTORE_COLLECTION]
 
-    # Deleting a shared listing via grower or admin must remove its SharedBatch from Firestore too.
-    assert grower.delete(f"/api/v1/listings/{bid}").status_code == 204
-    assert bid not in fake_db.collections_data["sharedbatch"]
-    assert admin.post("/api/v1/admin/records/delete", json={"ids": [bid2]}).status_code == 204
-    assert bid2 not in fake_db.collections_data["sharedbatch"]
-
-    # Inject duplicate email accounts and an orphaned sharedbatch doc into fake Firestore.
+    # Inject duplicate email accounts and an orphaned FK record into fake Firestore.
     fake_db.collections_data["account"]["demo-admin1"] = {
         "id": "demo-admin1",
         "email": "admin1@haat.example",
@@ -214,10 +197,19 @@ def test_hydrate_skips_orphaned_records_and_deduplicates_accounts(monkeypatch, a
         "status": "confirmed",
         "created_at": 30,
     }
-    fake_db.collections_data["sharedbatch"]["missing-listing"] = {
-        "listing_id": "missing-listing",
-        "group_id": gid,
-        "assignee": None,
+    fake_db.collections_data.setdefault("order_items", {})["orphan-item"] = {
+        "id": "orphan-item",
+        "order_id": "missing-order",
+        "listing_id": None,
+        "farmer_id": None,
+        "farmer_name": "Ghost",
+        "commodity_name": "Ghost Item",
+        "category": "Vegetables",
+        "hub_name": "Bogura Central Hub",
+        "quantity_kg": 2.0,
+        "unit_price": 10.0,
+        "moq_kg": 1.0,
+        "line_total": 20.0,
     }
 
     with Session(engine) as db:
@@ -231,11 +223,10 @@ def test_hydrate_skips_orphaned_records_and_deduplicates_accounts(monkeypatch, a
 
     assert restored["account"] == 4
     assert restored["orders"] == 1
-    assert restored["sharedbatch"] == 0
+    assert restored["order_items"] == 0
     with Session(engine) as db:
         assert db.get(Account, "demo-admin1") is not None
         assert db.get(Account, "dup-new") is not None
         assert db.get(Account, "dup-old") is None
         assert db.get(Order, "ord-1").consumer_id == "dup-new"
-        assert db.get(GrowerGroup, gid) is not None
-        assert db.get(SharedBatch, "missing-listing") is None
+        assert db.get(OrderItem, "orphan-item") is None

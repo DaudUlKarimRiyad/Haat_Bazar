@@ -111,7 +111,7 @@ export function CartPage() {
       {items.length === 0 ? (
         <Empty
           style={{ marginTop: 40 }}
-          description="Your basket is empty. Browse fresh grower batches to add items."
+          description="Your basket is empty. Browse fresh grower products to add items."
         >
           <Button type="primary" onClick={() => navigate("/")}>
             Explore Marketplace

@@ -217,8 +217,8 @@ export function ListingCard({
           </Button>
         )}
         {!isConsumer && listing.can_delete && <Popconfirm
-          title="Delete Batch Listing"
-          description="Are you sure you want to delete this produce batch listing?"
+          title="Delete Product Listing"
+          description="Are you sure you want to delete this product listing?"
           okText="Delete"
           okButtonProps={{ danger: true }}
           onConfirm={() => onDelete(listing.id)}

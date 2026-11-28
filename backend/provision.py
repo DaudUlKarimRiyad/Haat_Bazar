@@ -7,7 +7,7 @@ from app.access import hash_password
 from app.database import create_db_and_tables, engine, sample_listings
 from app.firebase import hydrate_sql_from_firestore, migrate_sql_to_firestore
 from app.listings.models import ProductListing
-from app.models import Account, GrowerGroup, Member, Order, OrderItem, SharedBatch
+from app.models import Account, Order, OrderItem
 
 DEMOS = [
     ("admin1", "Admin One", "admin"),
@@ -39,21 +39,12 @@ def seed(db):
             db.add(user)
         users.append(user)
     db.flush()
-    group = db.get(GrowerGroup, "demo-cooperative")
-    if not group:
-        group = GrowerGroup(id="demo-cooperative", owner_id=users[2].id, name="Bogura Growers Cooperative")
-        db.add(group)
-        db.flush()
-        db.add(Member(group_id=group.id, user_id=users[3].id, create_batches=True, update_batches=True))
-        db.add(Member(group_id=group.id, user_id=users[4].id, assign_batches=True))
     for i, listing in enumerate(sample_listings()):
         listing.id = "demo-batch-" + str(i+1)
         if not db.get(type(listing), listing.id):
             listing.farmer_id = users[2+i%3].id
             db.add(listing)
             db.flush()
-            if i == 0:
-                db.add(SharedBatch(listing_id=listing.id, group_id=group.id))
     if not db.get(Order, "demo-order-1") and len(users) >= 6:
         sample = sample_listings()[0]
         qty = 10.0

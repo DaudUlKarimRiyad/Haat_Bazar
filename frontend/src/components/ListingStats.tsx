@@ -36,7 +36,7 @@ export function ListingStats({ listings, total }: ListingStatsProps) {
         <Col xs={12} sm={6}>
           <Card size="small" hoverable className="glass-card glass-card-interactive tabular-nums" style={{ height: "100%" }}>
             <Statistic
-              title="Active Produce Batches"
+              title="Active Products"
               value={activeListings.length}
               suffix={`/ ${total}`}
               prefix={<InboxOutlined style={{ color: "#52c41a" }} />}

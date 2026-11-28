@@ -35,10 +35,8 @@ import {
 import { useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router"
 import { ListingForm } from "../../components/ListingForm"
-import { useRemote } from "../../components/Remote"
 import { useCart } from "../../context/CartContext"
-import { request, useSession } from "../../services/http"
-import type { Group } from "../Groups"
+import { useSession } from "../../services/http"
 import { apiService } from "../../services/api"
 import type {
   ListingInput,
@@ -60,7 +58,6 @@ export function ListingDetailsPage() {
   const isConsumer = session.user.role === "consumer"
   const { addItem } = useCart()
 
-  const groups = useRemote<Group[]>(isConsumer ? "" : "/groups")
   const [listing, setListing] = useState<ProductListing | null>(null)
   const [loading, setLoading] = useState(true)
   const [isEditing, setIsEditing] = useState(false)
@@ -115,7 +112,7 @@ export function ListingDetailsPage() {
       const updated = await apiService.updateListing(listing.id, values)
       setListing(updated)
       setIsEditing(false)
-      message.success("Batch listing updated successfully")
+      message.success("Product listing updated successfully")
     } catch (err) {
       message.error(err instanceof Error ? err.message : "Failed to update listing")
     } finally {
@@ -128,7 +125,7 @@ export function ListingDetailsPage() {
     if (!listing) return
     try {
       await apiService.deleteListing(listing.id)
-      message.success("Produce batch listing deleted")
+      message.success("Product listing deleted")
       navigate("/")
     } catch (err) {
       message.error(err instanceof Error ? err.message : "Failed to delete listing")
@@ -147,7 +144,7 @@ export function ListingDetailsPage() {
     return (
       <Result
         status="404"
-        title="Produce Batch Not Found"
+        title="Product Not Found"
         subTitle={error || `Listing #${listingId} does not exist.`}
         extra={
           <Button type="primary" onClick={() => navigate("/")}>
@@ -211,7 +208,7 @@ export function ListingDetailsPage() {
         onClick={() => navigate("/")}
         style={{ paddingLeft: 0, marginBottom: 16 }}
       >
-        Back to Batch Listings
+        Back to Products
       </Button>
 
       {/* Header bar */}
@@ -231,7 +228,7 @@ export function ListingDetailsPage() {
             />
           </Flex>
           <Typography.Paragraph type="secondary" style={{ margin: "4px 0 0" }}>
-            Batch UUID: <code style={{ fontSize: 12 }}>{listing.id}</code>
+            Product ID: <code style={{ fontSize: 12 }}>{listing.id}</code>
           </Typography.Paragraph>
         </div>
 
@@ -240,11 +237,11 @@ export function ListingDetailsPage() {
             {!isEditing ? (
               <>
                 <Button disabled={!listing.can_update} icon={<EditOutlined />} onClick={() => setIsEditing(true)}>
-                  Edit Batch Details
+                  Edit Product Details
                 </Button>
                 {listing.can_delete && <Popconfirm
                   title="Delete this listing?"
-                  description="This will permanently delete the batch listing from the repository."
+                  description="This will permanently delete the product listing from the repository."
                   okText="Delete"
                   okButtonProps={{ danger: true }}
                   onConfirm={handleDelete}
@@ -261,32 +258,15 @@ export function ListingDetailsPage() {
         )}
       </Flex>
 
-      {!isConsumer && !listing.group_id && groups.data?.some(g => g.create_batches) && <form className="workspace toolbar" onSubmit={async e => {
-        e.preventDefault()
-        const gid = new FormData(e.currentTarget).get("group")
-        if (!gid || !window.confirm("Share this batch? Group permissions will apply, and the group owner will control renaming and deletion.")) return
-        setSaving(true)
-        try {
-          await request("/groups/"+gid+"/batches/"+listing.id, "POST")
-          setListing(await apiService.getListing(listing.id))
-          message.success("Batch shared with the group.")
-        } catch (err) {
-          message.error(err instanceof Error ? err.message : "Could not share batch.")
-        } finally { setSaving(false) }
-      }}><label>Share private batch with a group <select name="group" required defaultValue="">
-        <option value="" disabled>Choose group</option>{groups.data.filter(g => g.create_batches).map(g =>
-          <option key={g.id} value={g.id}>{g.name}</option>)}</select></label><button disabled={saving}>Share batch</button></form>}
-      {!isConsumer && listing.group_id && <Button type="link" onClick={() => navigate("/groups/"+listing.group_id)}>Open grower group</Button>}
-
       {/* Editing View */}
       {isEditing ? (
-        <Card title="Update Produce Batch Information">
+        <Card title="Update Product Information">
           <ListingForm
             initialValues={listing}
             onSubmit={handleUpdate}
             onCancel={() => setIsEditing(false)}
             loading={saving}
-            submitText="Save Changes (PATCH)"
+            submitText="Save Changes"
           />
         </Card>
       ) : (
@@ -299,7 +279,7 @@ export function ListingDetailsPage() {
               title={
                 <Flex align="center" gap={8}>
                   <SafetyCertificateOutlined style={{ color: "#52c41a" }} />
-                  <span>Verified Batch Specifications</span>
+                  <span>Verified Product Specifications</span>
                 </Flex>
               }
               style={{ marginBottom: 20 }}
@@ -321,7 +301,7 @@ export function ListingDetailsPage() {
                 <Descriptions.Item label="Harvest Date">
                   {listing.harvest_date}
                 </Descriptions.Item>
-                <Descriptions.Item label="Total Batch Yield">
+                <Descriptions.Item label="Total Yield / Stock">
                   {listing.total_yield_kg} kg
                 </Descriptions.Item>
                 <Descriptions.Item label="Available Stock">

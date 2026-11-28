@@ -18,13 +18,10 @@ from app.listings.models import ProductListing
 from app.models import (
     Account,
     Activity,
-    GrowerGroup,
     LoginSession,
-    Member,
     Order,
     OrderItem,
     SalesMemo,
-    SharedBatch,
 )
 
 logger = logging.getLogger("haat_bazar.firebase")
@@ -37,10 +34,7 @@ SYNC_MODELS = [
     (Account, "account"),
     (LoginSession, "loginsession"),
     (Activity, "activity"),
-    (GrowerGroup, "growergroup"),
-    (Member, "member"),
     (ProductListing, FIRESTORE_COLLECTION),
-    (SharedBatch, "sharedbatch"),
     (Order, "orders"),
     (OrderItem, "order_items"),
     (SalesMemo, "sales_memos"),
@@ -133,10 +127,6 @@ def get_firestore_client():
 
 
 def doc_id_for(instance: Any) -> str:
-    if isinstance(instance, Member):
-        return f"{instance.group_id}__{instance.user_id}"
-    if isinstance(instance, SharedBatch):
-        return str(instance.listing_id)
     return str(instance.id)
 
 
@@ -209,10 +199,7 @@ def migrate_sql_to_firestore(session: Session) -> dict[str, int]:
 
 _ACCOUNT_FK_FIELDS: dict[type, tuple[str, ...]] = {
     LoginSession: ("user_id",),
-    GrowerGroup: ("owner_id",),
-    Member: ("user_id",),
     ProductListing: ("farmer_id",),
-    SharedBatch: ("assignee",),
     Order: ("consumer_id",),
     OrderItem: ("farmer_id",),
     SalesMemo: ("farmer_id", "created_by"),

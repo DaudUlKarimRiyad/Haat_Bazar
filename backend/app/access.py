@@ -12,18 +12,13 @@ from sqlmodel import Session, select
 
 from app.config import JWT_SECRET, PASSWORD_PEPPER, PRODUCTION, ensure_configured
 from app.database import get_session
-from app.models import Account, Activity, GrowerGroup, LoginSession, Member, now
+from app.models import Account, Activity, LoginSession, now
 
 DB = Annotated[Session, Depends(get_session)]
 ADMIN = "admin"
 GROWER = "grower"
 CONSUMER = "consumer"
 ROLES = (ADMIN, GROWER, CONSUMER)
-CREATE = "create_batches"
-UPDATE = "update_batches"
-ASSIGN = "assign_batches"
-OWNER = "owner"
-READ = "read"
 COOKIE = "haat_refresh"
 COOKIE_PATH = "/api/v1/auth"
 SESSION_TTL = 30 * 86400
@@ -122,20 +117,3 @@ def revoke_all(db, user_id):
     rows = db.exec(select(LoginSession).where(LoginSession.user_id == user_id, LoginSession.revoked == False)).all()
     for row in rows:
         row.revoked = True
-
-def group_access(db, user, group_id, permission=READ, lock=False):
-    query = select(GrowerGroup).where(GrowerGroup.id == group_id)
-    group = db.exec(query.with_for_update() if lock else query).first()
-    if group and group.owner_id == user.id:
-        return group
-    member = db.get(Member, (group_id, user.id)) if group else None
-    if not member:
-        raise HTTPException(404, "Group not found.")
-    if permission != READ and (permission == OWNER or not getattr(member, permission)):
-        raise HTTPException(403, "Group permission required.")
-    return group
-
-def visible_groups(user):
-    return select(GrowerGroup.id).where(
-        (GrowerGroup.owner_id == user.id) |
-        GrowerGroup.id.in_(select(Member.group_id).where(Member.user_id == user.id)))

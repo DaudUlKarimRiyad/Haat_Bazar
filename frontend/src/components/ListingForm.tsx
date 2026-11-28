@@ -54,7 +54,7 @@ export function ListingForm({
   onSubmit,
   onCancel,
   loading = false,
-  submitText = "Save Batch Listing",
+  submitText = "Save Product Listing",
 }: ListingFormProps) {
   const [form] = Form.useForm()
 
@@ -129,13 +129,13 @@ export function ListingForm({
           <Col xs={24} md={14}>
             <Form.Item
               name="commodity_name"
-              label="Commodity Name / Produce Batch"
+              label="Product / Commodity Name"
               rules={[
                 { required: true, message: "Please enter the commodity name" },
                 { min: 2, message: "Must be at least 2 characters" },
               ]}
             >
-              <Input disabled={initialValues?.can_delete === false} placeholder="e.g. Diamant Potato (ডায়মন্ড আলু), Roma Tomato" />
+              <Input placeholder="e.g. Diamant Potato (ডায়মন্ড আলু), Roma Tomato" />
             </Form.Item>
           </Col>
 
@@ -198,7 +198,7 @@ export function ListingForm({
           <Col xs={12} md={6}>
             <Form.Item
               name="total_yield_kg"
-              label="Total Batch Yield (kg)"
+              label="Total Yield / Stock (kg)"
               rules={[
                 { required: true, message: "Required" },
                 { type: "number", min: 1, message: "Must be >= 1 kg" },

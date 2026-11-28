@@ -2,9 +2,8 @@ from typing import Optional
 
 from sqlmodel import col, func, select
 
-from app.access import ADMIN, CONSUMER, visible_groups
+from app.access import ADMIN, CONSUMER
 from app.listings.models import ProductListing, get_utc_now_iso
-from app.models import SharedBatch
 
 class ListingRepository:
     """All lookups use the same ownership, marketplace, and admin scope."""
@@ -17,10 +16,7 @@ class ListingRepository:
             return select(ProductListing)
         if self.user.role == CONSUMER:
             return select(ProductListing).where(ProductListing.is_active == True)
-        shared = select(SharedBatch.listing_id)
-        return select(ProductListing).where(
-            ((ProductListing.farmer_id == self.user.id) & ProductListing.id.not_in(shared)) |
-            ProductListing.id.in_(shared.where(SharedBatch.group_id.in_(visible_groups(self.user)))))
+        return select(ProductListing).where(ProductListing.farmer_id == self.user.id)
 
     def get_by_id(self, listing_id, lock=False):
         query = self.scope().where(ProductListing.id == listing_id)

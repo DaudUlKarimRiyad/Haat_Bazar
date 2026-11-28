@@ -62,13 +62,13 @@ export function AboutPage() {
           >
             <Descriptions bordered size="small" column={1}>
               <Descriptions.Item label={<Tag color="green">GET</Tag>}>
-                <code>/api/v1/listings</code> (List accessible batches with pagination & filters)
+                <code>/api/v1/listings</code> (List accessible products with pagination & filters)
               </Descriptions.Item>
               <Descriptions.Item label={<Tag color="blue">POST</Tag>}>
-                <code>/api/v1/listings</code> (Create new produce batch)
+                <code>/api/v1/listings</code> (Create new product)
               </Descriptions.Item>
               <Descriptions.Item label={<Tag color="cyan">GET</Tag>}>
-                <code>/api/v1/listings/:id</code> (Read single batch specifications)
+                <code>/api/v1/listings/:id</code> (Read single product specifications)
               </Descriptions.Item>
               <Descriptions.Item label={<Tag color="orange">PATCH</Tag>}>
                 <code>/api/v1/listings/:id</code> (Update pricing, availability, status)

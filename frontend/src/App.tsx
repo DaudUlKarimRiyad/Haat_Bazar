@@ -24,8 +24,6 @@ const ConsumerOrdersPage = lazy(() =>
 const OrderReceiptPage = lazy(() =>
   import("./pages/ConsumerOrders").then((m) => ({ default: m.OrderReceiptPage }))
 )
-const GroupsPage = lazy(() => import("./pages/Groups").then((m) => ({ default: m.GroupsPage })))
-const GroupPage = lazy(() => import("./pages/Groups").then((m) => ({ default: m.GroupPage })))
 const GrowerSalesPage = lazy(() =>
   import("./pages/GrowerSales").then((m) => ({ default: m.GrowerSalesPage }))
 )
@@ -94,8 +92,6 @@ function App() {
                 </Route>
                 <Route element={<Guard roles={["grower", "admin"]}/>}>
                   <Route path="create" element={<CreateListingPage />} />
-                  <Route path="groups" element={<GroupsPage/>}/>
-                  <Route path="groups/:gid" element={<GroupPage/>}/>
                   <Route path="sales" element={<GrowerSalesPage/>}/>
                   <Route path="memos/:memoId" element={<MemoDetailPage/>}/>
                 </Route>

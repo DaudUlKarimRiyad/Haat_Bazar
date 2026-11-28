@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app import admin, auth, groups, orders
+from app import admin, auth, orders
 from app.config import ALLOWED_ORIGINS, CONFIG_ERRORS, FIRESTORE_SYNC_ENABLED
 from app.database import engine, ensure_initialized
 from app.firebase import get_firebase_status, get_firestore_client
@@ -39,7 +39,7 @@ async def unhandled(request, exc):
     logging.getLogger("haat_bazar").exception("Request failed on %s", request.url.path)
     return JSONResponse({"detail": "Internal server error."}, status_code=500)
 
-for router in (auth.router, groups.router, listings, orders.router, admin.router):
+for router in (auth.router, listings, orders.router, admin.router):
     app.include_router(router)
 
 @app.get("/api/health")

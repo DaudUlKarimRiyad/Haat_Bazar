@@ -39,24 +39,6 @@ class Activity(SQLModel, table=True):
     ip: str
     browser: str
 
-class GrowerGroup(SQLModel, table=True):
-    id: str = Field(default_factory=uid, primary_key=True)
-    owner_id: str = Field(foreign_key="account.id", index=True)
-    name: str
-    created: int = Field(default_factory=now)
-
-class Member(SQLModel, table=True):
-    group_id: str = Field(foreign_key="growergroup.id", primary_key=True, ondelete="CASCADE")
-    user_id: str = Field(foreign_key="account.id", primary_key=True)
-    create_batches: bool = False
-    update_batches: bool = False
-    assign_batches: bool = False
-
-class SharedBatch(SQLModel, table=True):
-    listing_id: str = Field(foreign_key="product_listings.id", primary_key=True, ondelete="CASCADE")
-    group_id: str = Field(foreign_key="growergroup.id", index=True)
-    assignee: Optional[str] = Field(default=None, foreign_key="account.id")
-
 class Order(SQLModel, table=True):
     __tablename__ = "orders"
     id: str = Field(default_factory=uid, primary_key=True)

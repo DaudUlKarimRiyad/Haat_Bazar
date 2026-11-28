@@ -30,7 +30,6 @@ class ListingCreate(ListingBase):
     grade: Grade = "GRADE_A"
     harvest_date: HarvestDate
     description: Optional[str] = Field(default="", max_length=10000)
-    group_id: Optional[str] = None
 
 class ListingUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
@@ -56,8 +55,6 @@ class ListingUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 class ListingRead(ListingBase):
-    group_id: Optional[str] = None
-    assignee: Optional[str] = None
     can_update: bool = True
     can_delete: bool = True
     id: str

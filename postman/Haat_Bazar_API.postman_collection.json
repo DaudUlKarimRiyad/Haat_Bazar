@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "c1f7a4e0-9123-4567-89ab-cdef01234567",
     "name": "Haat_Bazar (হাট বাজার) REST API",
-    "description": "Sign in with private environment variables email and password, then run authenticated batch CRUD.\nEndpoints: Health, List Batches, Create Batch, Read Single Batch, Update Batch, Delete Batch.",
+    "description": "Sign in with private environment variables email and password, then run authenticated product CRUD.\nEndpoints: Health, List Products, Create Product, Read Single Product, Update Product, Delete Product.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -60,7 +60,7 @@
       ] } }]
     },
     {
-      "name": "1. Read List (List Produce Batches)",
+      "name": "1. Read List (List Products)",
       "request": {
         "method": "GET",
         "header": [
@@ -77,12 +77,12 @@
             { "key": "search", "value": "Potato", "disabled": true }
           ]
         },
-        "description": "Get paginated produce batches with total count and optional filters."
+        "description": "Get paginated products with total count and optional filters."
       },
       "response": []
     },
     {
-      "name": "2. Create Produce Batch (POST)",
+      "name": "2. Create Product (POST)",
       "event": [
         {
           "listen": "test",
@@ -112,12 +112,12 @@
           "host": ["{{base_url}}"],
           "path": ["api", "v1", "listings"]
         },
-        "description": "Create a new produce batch listing with Anti-Loss Guard validation."
+        "description": "Create a new product listing with Anti-Loss Guard validation."
       },
       "response": []
     },
     {
-      "name": "3. Read Single Produce Batch (GET)",
+      "name": "3. Read Single Product (GET)",
       "request": {
         "method": "GET",
         "header": [
@@ -128,12 +128,12 @@
           "host": ["{{base_url}}"],
           "path": ["api", "v1", "listings", "{{listing_id}}"]
         },
-        "description": "Fetch complete specifications and status of a single produce batch."
+        "description": "Fetch complete specifications and status of a single product."
       },
       "response": []
     },
     {
-      "name": "4. Update Produce Batch (PATCH)",
+      "name": "4. Update Product (PATCH)",
       "request": {
         "method": "PATCH",
         "header": [
@@ -148,12 +148,12 @@
           "host": ["{{base_url}}"],
           "path": ["api", "v1", "listings", "{{listing_id}}"]
         },
-        "description": "Update price, available inventory, or status for a batch."
+        "description": "Update price, available inventory, or status for a product."
       },
       "response": []
     },
     {
-      "name": "5. Delete Produce Batch (DELETE)",
+      "name": "5. Delete Product (DELETE)",
       "request": {
         "method": "DELETE",
         "header": [],
@@ -162,7 +162,7 @@
           "host": ["{{base_url}}"],
           "path": ["api", "v1", "listings", "{{listing_id}}"]
         },
-        "description": "Permanently remove a batch listing (returns 204 No Content)."
+        "description": "Permanently remove a product listing (returns 204 No Content)."
       },
       "response": []
     },

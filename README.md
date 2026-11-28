@@ -29,25 +29,25 @@
 
 Haat_Bazar supports three distinct user roles (**Admin**, **Grower / Farmer**, and **Consumer**) with a React client and FastAPI API sharing one origin. Sign in or register (`consumer` or `grower`) at `/signin`, manage devices and passwords at `/account`, and explore interactive API docs at `/api/docs`.
 
-- **Grower / Farmer (`grower`)**: Enlists produce batches (commodity, category, available/total quantity, minimum purchaseable quantity `b2c_moq_kg` / `b2b_moq_kg`, per-kg price), manages cooperative groups at `/groups`, and reviews incoming sales & admin-issued memos at `/sales`.
-- **Consumer (`consumer`)**: Browses active grower batches, selects quantities matching the grower's minimum requirements, checks out for hub pickup or delivery at `/cart`, and views/prints itemized receipts & purchase history at `/orders`.
-- **Admin (`admin`)**: Controls user accounts and roles (`admin`, `grower`, `consumer`), moderates listings/groups, monitors overall transactions and audit activity, exports CSVs, and previews/creates individual **daily** and **monthly** sales memos for growers at `/admin`.
+- **Grower / Farmer (`grower`)**: Enlists and updates individual products (commodity, category, available/total quantity, minimum purchaseable quantity `b2c_moq_kg` / `b2b_moq_kg`, per-kg price) and reviews incoming sales & admin-issued memos at `/sales`.
+- **Consumer (`consumer`)**: Browses active grower products, selects quantities matching the grower's minimum requirements, checks out for hub pickup or delivery at `/cart`, and views/prints itemized receipts & purchase history at `/orders`.
+- **Admin (`admin`)**: Controls user accounts and roles (`admin`, `grower`, `consumer`), moderates product listings, monitors overall transactions and audit activity, exports CSVs, and previews/creates individual **daily** and **monthly** sales memos for growers at `/admin`.
 
 ### Instructor demo accounts
 
-The provisioning command below creates seven predefined accounts across all three roles, five sample batches, one cooperative group, and a sample order. Use the email as the login ID. The private submission form and instructor PDF carry the passwords.
+The provisioning command below creates seven predefined accounts across all three roles, five sample products, and a sample order. Use the email as the login ID. The private submission form and instructor PDF carry the passwords.
 
 | Account ID | Login email | Role | Demonstration |
 | --- | --- | --- | --- |
 | demo-admin1 | admin1@haat.example | admin | User management, moderation, transactions, memos, audit and CSV exports |
 | demo-admin2 | admin2@haat.example | admin | Protected administrator account |
-| demo-grower1 | grower1@haat.example | grower | Owns the Bogura Growers Cooperative & lists produce batches |
-| demo-grower2 | grower2@haat.example | grower | Creates and edits cooperative batches |
-| demo-grower3 | grower3@haat.example | grower | Reads and assigns cooperative batches |
-| demo-consumer1 | consumer1@haat.example | consumer | Purchases grower batches, checks out & prints receipts |
+| demo-grower1 | grower1@haat.example | grower | Lists and updates individual products & reviews sales memos |
+| demo-grower2 | grower2@haat.example | grower | Individual grower product management |
+| demo-grower3 | grower3@haat.example | grower | Individual grower product management |
+| demo-consumer1 | consumer1@haat.example | consumer | Purchases grower products, checks out & prints receipts |
 | demo-consumer2 | consumer2@haat.example | consumer | Local retail/bulk consumer account |
 
-Open **Groups → Bogura Growers Cooperative** as a grower to compare permissions across cooperative members. A private batch is visible to its creator; group access follows current membership, while consumers see active marketplace batches read-only for checkout. Deleting a group also deletes its shared batches.
+Growers manage their own individual product listings (`GET/POST/PATCH/DELETE /api/v1/listings`), while consumers see active marketplace products read-only for checkout.
 
 ### Run locally
 
@@ -72,7 +72,7 @@ npm run dev --prefix frontend
 1. Use the repository root as the Vercel project root. The two services and SPA deep-link rewrites are in [vercel.json](vercel.json). The frontend calls the relative `/api/v1` path.
 2. Configure a hosted PostgreSQL `DATABASE_URL` with TLS, `FRONTEND_ORIGIN` equal to the exact public HTTPS frontend origin, and the two server secrets. Vercel must use hosted PostgreSQL. Use separate databases and secrets for previews that need writable demo data.
 3. From a trusted terminal with the same backend settings, run `venv/bin/python backend/provision.py --demo --export-firestore` once against the target database to seed demo accounts and mirror all collections to Firebase Firestore. Live SQL mutations automatically mirror to Firestore via server-side Admin SDK credentials (`FIREBASE_CREDENTIALS_PATH` or `FIREBASE_CREDENTIALS_JSON`), and an empty SQL database automatically hydrates from Firestore on startup. To copy old standalone Firestore `product_listings` documents into SQL, install `google-cloud-firestore` in the provisioning environment, set `FIREBASE_CREDENTIALS_PATH`, and run `venv/bin/python backend/provision.py --import-firestore`. Repeated imports skip existing IDs.
-4. Deploy the project, open `/api/health` and `/api/docs`, and sign in as a grower. Reload a group deep link, create a batch, sign out, and compare access from a second account. Verify moderation, filtered exports and immediate session revocation with an admin. Reload after a redeploy to verify persistence.
+4. Deploy the project, open `/api/health` and `/api/docs`, and sign in as a grower. Create a product, edit it, sign out, and compare access from a second account. Verify moderation, filtered exports and immediate session revocation with an admin. Reload after a redeploy to verify persistence.
 
 ### Automated checks
 

@@ -47,7 +47,7 @@ export function GrowerSalesPage() {
         My Sales & Official Memos
       </h1>
       <Typography.Text type="secondary">
-        Track consumer purchases of your enlisted batches and review daily/monthly memos issued by Admin.
+        Track consumer purchases of your enlisted products and review daily/monthly memos issued by Admin.
       </Typography.Text>
 
       {error && <Alert type="error" message={error} showIcon style={{ margin: "16px 0" }} />}
@@ -140,7 +140,7 @@ export function GrowerSalesPage() {
 
           <h2>Consumer Sales Ledger</h2>
           {!sales?.items.length ? (
-            <Empty description="No consumer purchases recorded for your batches yet." />
+            <Empty description="No consumer purchases recorded for your products yet." />
           ) : (
             <Table
               dataSource={sales.items}

@@ -1,10 +1,9 @@
 from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.access import ADMIN, DB, Grower, OWNER, User, audit, group_access
+from app.access import DB, Grower, User, audit
 from app.listings.schemas import ListingCreate, ListingPage, ListingRead, ListingUpdate
 from app.listings.service import ListingService
-from app.models import SharedBatch
 
 router = APIRouter(prefix="/api/v1/listings", tags=["listings"])
 
@@ -38,12 +37,6 @@ def update_listing(listing_id: str, data: ListingUpdate, service: GrowerService)
 @router.delete("/{listing_id}", status_code=204)
 def delete_listing(listing_id: str, service: GrowerService, db: DB, user: Grower, request: Request):
     item = service.get(listing_id, lock=True)
-    shared = db.get(SharedBatch, listing_id)
-    if shared:
-        if user.role != ADMIN:
-            group_access(db, user, shared.group_id, OWNER, lock=True)
-        db.delete(shared)
-        db.flush()
     audit(db, request, "delete", user.id, item.id, item.commodity_name)
     db.delete(item)
     db.commit()

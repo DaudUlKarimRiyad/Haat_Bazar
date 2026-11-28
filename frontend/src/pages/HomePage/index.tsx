@@ -129,12 +129,12 @@ export function HomePage() {
         apiService.updateListing(listing.id, {
           is_active: !listing.is_active,
         }),
-      listing.is_active ? "Batch marked as Inactive" : "Batch activated on market"
+      listing.is_active ? "Product marked as Inactive" : "Product activated on market"
     )
   }
 
   const handleDelete = (id: string) => {
-    return run(() => apiService.deleteListing(id), "Produce batch deleted")
+    return run(() => apiService.deleteListing(id), "Product deleted")
   }
 
   const filteredListings = useMemo(() => {
@@ -260,7 +260,7 @@ export function HomePage() {
             />
           )}
           {!isConsumer && record.can_delete && <Popconfirm
-            title="Delete batch listing?"
+            title="Delete product listing?"
             okText="Delete"
             okButtonProps={{ danger: true }}
             onConfirm={() => handleDelete(record.id)}
@@ -284,7 +284,7 @@ export function HomePage() {
                   ? "Fresh Hub Collection & Direct Orders"
                   : session.user.role === "admin"
                     ? "Platform Administration & Oversight"
-                    : "Grower Inventory & Cooperative Hub"}
+                    : "Farmer Inventory & Product Listings"}
               </span>
             </div>
             <Typography.Title
@@ -302,7 +302,7 @@ export function HomePage() {
               }}
             >
               {isConsumer
-                ? "Local Fresh Produce Marketplace. Browse grower batches, match minimum purchaseable quantities, checkout for hub pickup or delivery, and print your receipt."
+                ? "Local Fresh Produce Marketplace. Browse farmer products, match minimum purchaseable quantities, checkout for hub pickup or delivery, and print your receipt."
                 : "Direct Farm-to-Consumer & Bulk Wholesale Marketplace. Disintermediating rural middlemen (Dalals/Farias) to empower farmers with transparent pricing, digital grading, and automated escrow."}
             </Typography.Paragraph>
           </div>
@@ -337,7 +337,7 @@ export function HomePage() {
                 }}
                 onClick={() => setIsModalOpen(true)}
               >
-                Add Produce Batch
+                Add Product
               </Button>
             )}
           </div>
@@ -371,16 +371,16 @@ export function HomePage() {
       {/* Main Content Area */}
       {loading ? (
         <div style={{ textAlign: "center", padding: "64px 0" }}>
-          <Spin size="large" tip="Loading produce batch listings..." />
+          <Spin size="large" tip="Loading product listings..." />
         </div>
       ) : filteredListings.length === 0 ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="No produce batches match your filter criteria"
+          description="No products match your filter criteria"
         >
           {!isConsumer && (
             <Button type="primary" onClick={() => setIsModalOpen(true)}>
-              List First Produce Batch
+              List First Product
             </Button>
           )}
         </Empty>
@@ -418,7 +418,7 @@ export function HomePage() {
         title={
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <AppstoreAddOutlined style={{ color: "#52c41a" }} />
-            <span>List New Agricultural Produce Batch</span>
+            <span>List New Agricultural Product</span>
           </div>
         }
         open={isModalOpen}
@@ -431,7 +431,7 @@ export function HomePage() {
           onSubmit={handleCreate}
           onCancel={() => setIsModalOpen(false)}
           loading={submitting}
-          submitText="Publish Produce Batch"
+          submitText="Publish Product"
         />
       </Modal>
     </>

@@ -7,7 +7,6 @@ import {
   SafetyCertificateOutlined,
   ShoppingCartOutlined,
   SolutionOutlined,
-  TeamOutlined,
   UserOutlined,
 } from "@ant-design/icons"
 import { Badge, Flex, Layout, Menu, Switch, Tag, Typography } from "antd"
@@ -92,19 +91,14 @@ export function AppLayout() {
               {
                 key: "listings",
                 icon: <AppstoreOutlined />,
-                label: <Link to="/">{role === "consumer" ? "Marketplace" : "Batches"}</Link>,
+                label: <Link to="/">{role === "consumer" ? "Marketplace" : "Products"}</Link>,
               },
               ...(isGrowerOrAdmin
                 ? [
                     {
                       key: "create",
                       icon: <PlusCircleOutlined />,
-                      label: <Link to="/create">Add Batch</Link>,
-                    },
-                    {
-                      key: "groups",
-                      icon: <TeamOutlined />,
-                      label: <Link to="/groups">Groups</Link>,
+                      label: <Link to="/create">Add Product</Link>,
                     },
                   ]
                 : []),

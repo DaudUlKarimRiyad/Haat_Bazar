@@ -71,7 +71,7 @@ def test_business_rules_validation(account):
     client, _, _ = account("Farmer")
     # Attempt available_qty > total_yield
     invalid_payload = {
-        "commodity_name": "Invalid Batch",
+        "commodity_name": "Invalid Product",
         "category": "Vegetables",
         "farmer_name": "Test Farmer",
         "hub_name": "Bogura Hub",

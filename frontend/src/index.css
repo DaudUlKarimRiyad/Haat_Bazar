@@ -264,10 +264,9 @@ h1, h2, h3, .ant-typography h1, .ant-typography h2, .ant-typography h3 {
 
 .workspace form, .workspace article { padding: 14px 0; }
 .workspace article + article { border-top: 1px solid var(--border); }
-.workspace label, .group-picker { display: grid; gap: 6px; margin: 8px 0; font-weight: 600; font-size: 0.9rem; }
+.workspace label { display: grid; gap: 6px; margin: 8px 0; font-weight: 600; font-size: 0.9rem; }
 .workspace input:not([type=checkbox]):not(.ant-input):not(.ant-input-number-input),
-.workspace select,
-.group-picker select {
+.workspace select {
   color: inherit;
   background: var(--paper);
   border: 1px solid var(--border);
@@ -282,8 +281,7 @@ h1, h2, h3, .ant-typography h1, .ant-typography h2, .ant-typography h3 {
 }
 
 .workspace input:not([type=checkbox]):not(.ant-input):not(.ant-input-number-input):focus,
-.workspace select:focus,
-.group-picker select:focus {
+.workspace select:focus {
   outline: none;
   border-color: var(--accent-bright);
   box-shadow: 0 0 0 3px rgba(56, 158, 13, 0.16);

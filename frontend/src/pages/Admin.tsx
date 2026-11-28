@@ -6,20 +6,18 @@ import { request, useSession, type Account, type UserRole } from "../services/ht
 import type { MemoPreview, Order, SalesMemo } from "../types/order"
 import { when, type Device } from "./Account"
 
-type Resource = "users" | "records" | "groups" | "activity"
+type Resource = "users" | "records" | "activity"
 type Tab = Resource | "transactions" | "memos" | "security"
 type Row = { id: string } & Record<string, string | number | boolean | null>
 
 const columns = {
   users: ["name", "email", "role", "banned"],
   records: ["commodity_name", "category", "farmer_name", "available_qty_kg", "farmer_unit_price", "is_active"],
-  groups: ["name", "owner_id", "created"],
   activity: ["time", "event", "actor", "target", "detail", "ip", "browser"],
 }
 
 const titles: Record<string, string> = {
-  commodity_name: "Batch",
-  owner_id: "Owner ID",
+  commodity_name: "Product",
   farmer_name: "Farmer",
   available_qty_kg: "Avail (kg)",
   farmer_unit_price: "Price (৳/kg)",
@@ -530,9 +528,9 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
           <>
             {textFilter("category", "Category")}
             {choice("status", ["active", "inactive"])}
+            {textFilter("owner", "Farmer ID")}
           </>
         )}
-        {(resource === "groups" || resource === "records") && textFilter("owner", "Owner ID")}
         {resource === "activity" && (
           <>
             {textFilter("event", "Event")}
@@ -554,11 +552,9 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
             ))}
           </>
         )}
-        {resource !== "groups" && (
-          <button disabled={action.busy} onClick={exportCsv}>
-            Export CSV
-          </button>
-        )}
+        <button disabled={action.busy} onClick={exportCsv}>
+          Export CSV
+        </button>
       </div>
       <Feedback error={action.error || view.error} loading={!view.data} />
       {view.data && (
@@ -623,11 +619,7 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
               className="danger"
               disabled={action.busy}
               onClick={() => {
-                if (
-                  window.confirm(
-                    "Delete selected " + resource + (resource === "groups" ? " and their shared batches?" : "?")
-                  )
-                )
+                if (window.confirm("Delete selected " + resource + "?"))
                   mutate("/delete", { ids })
               }}
             >
@@ -646,7 +638,6 @@ export function AdminPage() {
   const tabs: { key: Tab; title: string }[] = [
     { key: "users", title: "Users" },
     { key: "records", title: "Records" },
-    { key: "groups", title: "Groups" },
     { key: "transactions", title: "Transactions" },
     { key: "memos", title: "Grower Memos" },
     { key: "activity", title: "Activity" },
@@ -691,7 +682,6 @@ export function AdminUser() {
   const detail = useRemote<{
     user: Account
     records: Row[]
-    groups: Row[]
     orders: Order[]
     memos: SalesMemo[]
     sessions: Device[]
@@ -766,8 +756,6 @@ export function AdminUser() {
       <Feedback error={action.error} />
       <h2>Records</h2>
       <Grid rows={data.records} fields={columns.records} />
-      <h2>Groups</h2>
-      <Grid rows={data.groups} fields={columns.groups} />
       <h2>Consumer Orders</h2>
       {!data.orders.length ? (
         <p>No consumer orders.</p>

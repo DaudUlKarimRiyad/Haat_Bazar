@@ -8,8 +8,7 @@ from app.database import engine, sample_listings
 from app.models import Account
 
 AUTH = "/api/v1/auth"
-BATCH = "/api/v1/listings"
-GROUP = "/api/v1/groups"
+LISTINGS = "/api/v1/listings"
 ORDERS = "/api/v1/orders"
 MEMOS = "/api/v1/memos"
 ADMIN = "/api/v1/admin"
@@ -46,24 +45,23 @@ def test_signup_roles_and_rbac_boundaries(client, account):
     grower, _, _ = account("GrowerOne", role="grower")
     consumer, _, _ = account("ConsumerOne", role="consumer")
 
-    created = grower.post(BATCH, json=listing_payload(is_active=True)).json()
-    inactive = grower.post(BATCH, json=listing_payload(commodity_name="Hidden Batch", is_active=False)).json()
+    created = grower.post(LISTINGS, json=listing_payload(is_active=True)).json()
+    inactive = grower.post(LISTINGS, json=listing_payload(commodity_name="Hidden Product", is_active=False)).json()
 
-    # Consumer cannot mutate listings, access grower groups, memos, or admin endpoints
-    assert consumer.post(BATCH, json=listing_payload()).status_code == 403
-    assert consumer.patch(f"{BATCH}/{created['id']}", json={"farmer_unit_price": 10}).status_code == 403
-    assert consumer.delete(f"{BATCH}/{created['id']}").status_code == 403
-    assert consumer.post(GROUP, json={"name": "Nope"}).status_code == 403
+    # Consumer cannot mutate listings, access grower memos, or admin endpoints
+    assert consumer.post(LISTINGS, json=listing_payload()).status_code == 403
+    assert consumer.patch(f"{LISTINGS}/{created['id']}", json={"farmer_unit_price": 10}).status_code == 403
+    assert consumer.delete(f"{LISTINGS}/{created['id']}").status_code == 403
     assert consumer.get(MEMOS).status_code == 403
     assert consumer.get(ADMIN + "/transactions").status_code == 403
 
     # Consumer sees active marketplace listings, not inactive ones
-    listed = consumer.get(BATCH).json()
+    listed = consumer.get(LISTINGS).json()
     assert listed["total"] == 1
     assert listed["items"][0]["id"] == created["id"]
     assert listed["items"][0]["can_update"] is False
     assert listed["items"][0]["can_delete"] is False
-    assert consumer.get(f"{BATCH}/{inactive['id']}").status_code == 404
+    assert consumer.get(f"{LISTINGS}/{inactive['id']}").status_code == 404
 
 
 def test_consumer_checkout_moq_receipts_and_admin_memos(account):
@@ -75,7 +73,7 @@ def test_consumer_checkout_moq_receipts_and_admin_memos(account):
     promote_admin(admin, admin_user, admin_pwd)
 
     # Note: promote_admin needs user dict; let's verify role change via admin
-    b1 = grower1.post(BATCH, json=listing_payload(
+    p1 = grower1.post(LISTINGS, json=listing_payload(
         commodity_name="Fresh Tomato",
         category="Vegetables",
         available_qty_kg=50.0,
@@ -86,11 +84,11 @@ def test_consumer_checkout_moq_receipts_and_admin_memos(account):
     )).json()
 
     # Grower cannot checkout as consumer
-    assert grower2.post(ORDERS, json={"items": [{"listing_id": b1["id"], "quantity_kg": 5.0}]}).status_code == 403
+    assert grower2.post(ORDERS, json={"items": [{"listing_id": p1["id"], "quantity_kg": 5.0}]}).status_code == 403
 
     # Below grower MOQ is rejected
     low_qty = consumer1.post(ORDERS, json={
-        "items": [{"listing_id": b1["id"], "quantity_kg": 3.0}],
+        "items": [{"listing_id": p1["id"], "quantity_kg": 3.0}],
         "order_tier": "B2C",
         "fulfillment_type": "pickup",
     })
@@ -99,7 +97,7 @@ def test_consumer_checkout_moq_receipts_and_admin_memos(account):
 
     # Exceeding available stock is rejected
     over_stock = consumer1.post(ORDERS, json={
-        "items": [{"listing_id": b1["id"], "quantity_kg": 60.0}],
+        "items": [{"listing_id": p1["id"], "quantity_kg": 60.0}],
         "order_tier": "B2C",
         "fulfillment_type": "pickup",
     })
@@ -107,7 +105,7 @@ def test_consumer_checkout_moq_receipts_and_admin_memos(account):
 
     # Valid checkout succeeds and deducts stock
     checkout = consumer1.post(ORDERS, json={
-        "items": [{"listing_id": b1["id"], "quantity_kg": 10.0}],
+        "items": [{"listing_id": p1["id"], "quantity_kg": 10.0}],
         "order_tier": "B2C",
         "fulfillment_type": "pickup",
         "notes": "Morning pickup",
@@ -122,8 +120,8 @@ def test_consumer_checkout_moq_receipts_and_admin_memos(account):
     assert order["items"][0]["quantity_kg"] == 10.0
 
     # Available stock updated from 50 -> 40
-    updated_batch = grower1.get(f"{BATCH}/{b1['id']}").json()
-    assert updated_batch["available_qty_kg"] == 40.0
+    updated_product = grower1.get(f"{LISTINGS}/{p1['id']}").json()
+    assert updated_product["available_qty_kg"] == 40.0
 
     # Consumer history & receipt isolation
     assert len(consumer1.get(ORDERS).json()) == 1

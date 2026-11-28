@@ -29,7 +29,7 @@ export function SignIn() {
           <label>Account Type
             <select name="role" defaultValue="consumer">
               <option value="consumer">Consumer (Buy fresh produce & print receipts)</option>
-              <option value="grower">Grower / Farmer (Enlist & sell produce batches)</option>
+              <option value="grower">Grower / Farmer (Enlist & sell fresh products)</option>
             </select>
           </label>
         </>
