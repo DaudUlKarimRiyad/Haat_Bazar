@@ -42,6 +42,7 @@ export function HomePage() {
   const { message } = AntApp.useApp()
   const session = useSession()!
   const isConsumer = session.user.role === "consumer"
+  const isGrowerOrAdmin = session.user.role === "grower" || session.user.role === "admin"
   const { items: cartItems, addItem } = useCart()
 
   const [listings, setListings] = useState<ProductListing[]>([])
@@ -353,11 +354,13 @@ export function HomePage() {
         />
       )}
 
-      {/* Summary Statistics */}
-      <ListingStats
-        listings={listings}
-        total={total}
-      />
+      {/* Summary Statistics (Grower & Admin only) */}
+      {isGrowerOrAdmin && (
+        <ListingStats
+          listings={listings}
+          total={total}
+        />
+      )}
 
       {/* Filters and Search Bar */}
       <ListingFilter
