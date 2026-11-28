@@ -4,6 +4,8 @@ import base64
 import json
 import logging
 import re
+import threading
+import time
 from typing import Any, Iterable
 
 from sqlmodel import Session, select
@@ -28,6 +30,8 @@ logger = logging.getLogger("haat_bazar.firebase")
 
 _firestore_client = None
 _firebase_init_error = None
+_sync_lock = threading.Lock()
+_last_sync_at = 0.0
 
 # Ordered by foreign-key dependencies for clean restore/hydration.
 SYNC_MODELS = [
@@ -238,18 +242,15 @@ def _prepare_account_docs(docs: list[Any]) -> tuple[list[dict[str, Any]], dict[s
     return list(by_email.values()), remap
 
 
-def hydrate_sql_from_firestore(session: Session) -> dict[str, int]:
-    """Populate an empty SQL database from Firestore collections on startup."""
-    if not FIRESTORE_SYNC_ENABLED:
-        return {}
-    if session.exec(select(Account.id).limit(1)).first() is not None:
-        return {}
+def _merge_firestore_collections(session: Session, delete_missing: bool = False) -> dict[str, int]:
+    """Merge Firestore collections into SQL, isolating invalid or conflicting rows."""
     client = get_firestore_client()
     if client is None:
         return {}
 
     restored: dict[str, int] = {}
     account_remap: dict[str, str] = {}
+    seen_ids: dict[str, set[str]] = {}
     try:
         session.info["skip_firestore_sync"] = True
         rk = _retry_kwargs()
@@ -259,6 +260,9 @@ def hydrate_sql_from_firestore(session: Session) -> dict[str, int]:
                     docs = list(client.collection(collection).stream(**rk))
                 except TypeError:
                     docs = list(client.collection(collection).stream())
+                except Exception as exc:
+                    logger.warning("Failed to stream Firestore collection %s: %s", collection, exc)
+                    continue
 
                 if model is Account:
                     records, account_remap = _prepare_account_docs(docs)
@@ -267,6 +271,8 @@ def hydrate_sql_from_firestore(session: Session) -> dict[str, int]:
                     fk_fields = _ACCOUNT_FK_FIELDS.get(model, ())
                     for doc in docs:
                         data = doc.to_dict() or {}
+                        if "id" not in data:
+                            data["id"] = doc.id
                         if model is ProductListing and "farmer_id" not in data:
                             data["farmer_id"] = None
                         for field in fk_fields:
@@ -276,6 +282,7 @@ def hydrate_sql_from_firestore(session: Session) -> dict[str, int]:
                         records.append(data)
 
                 count = 0
+                collection_ids: set[str] = set()
                 for data in records:
                     try:
                         row = model.model_validate(data)
@@ -285,15 +292,152 @@ def hydrate_sql_from_firestore(session: Session) -> dict[str, int]:
                         with session.begin_nested():
                             session.merge(row)
                             session.flush()
+                        collection_ids.add(str(row.id))
                         count += 1
                     except Exception as exc:
                         logger.warning("Skipping conflicting Firestore doc in %s: %s", collection, exc)
+                seen_ids[collection] = collection_ids
                 restored[collection] = count
+
+            if delete_missing:
+                for model, collection in reversed(SYNC_MODELS):
+                    if model is Account or collection not in seen_ids:
+                        continue
+                    keep = seen_ids[collection]
+                    for existing in session.exec(select(model)).all():
+                        if str(existing.id) not in keep:
+                            try:
+                                with session.begin_nested():
+                                    session.delete(existing)
+                                    session.flush()
+                            except Exception as exc:
+                                logger.warning("Skipping delete reconcile in %s: %s", collection, exc)
         session.commit()
     except Exception as exc:
         session.rollback()
-        logger.warning("Firestore startup hydration failed: %s", exc)
+        logger.warning("Firestore sync failed: %s", exc)
         return {}
     finally:
         session.info.pop("skip_firestore_sync", None)
     return restored
+
+
+def hydrate_sql_from_firestore(session: Session) -> dict[str, int]:
+    """Populate an empty SQL database from Firestore collections on startup."""
+    global _last_sync_at
+    if not FIRESTORE_SYNC_ENABLED:
+        return {}
+    if session.exec(select(Account.id).limit(1)).first() is not None:
+        return {}
+    restored = _merge_firestore_collections(session, delete_missing=False)
+    if restored:
+        _last_sync_at = time.monotonic()
+    return restored
+
+
+def sync_sql_from_firestore_if_stale(engine: Any, max_age_seconds: float = 3.0) -> bool:
+    """Periodically sync ephemeral SQLite state from Firestore across serverless instances."""
+    global _last_sync_at
+    if not FIRESTORE_SYNC_ENABLED:
+        return False
+    if time.monotonic() - _last_sync_at < max_age_seconds:
+        return False
+    with _sync_lock:
+        if time.monotonic() - _last_sync_at < max_age_seconds:
+            return False
+        with Session(engine) as sync_db:
+            restored = _merge_firestore_collections(sync_db, delete_missing=True)
+        _last_sync_at = time.monotonic()
+        return bool(restored)
+
+
+def _merge_auth_docs(session: Session, account_data: dict[str, Any] | None, session_data: dict[str, Any] | None) -> bool:
+    """Merge a single Account and LoginSession fetched from Firestore into the active SQL session."""
+    if not session_data:
+        return False
+    try:
+        session.info["skip_firestore_sync"] = True
+        with session.no_autoflush:
+            if account_data:
+                if account_data.get("email"):
+                    account_data["email"] = str(account_data["email"]).strip().lower()
+                if account_data.get("role") == "user":
+                    account_data["role"] = "grower"
+                account_row = Account.model_validate(account_data)
+                with session.begin_nested():
+                    session.merge(account_row)
+                    session.flush()
+            session_row = LoginSession.model_validate(session_data)
+            with session.begin_nested():
+                session.merge(session_row)
+                session.flush()
+        session.commit()
+        return True
+    except Exception as exc:
+        session.rollback()
+        logger.warning("Firestore auth doc sync failed: %s", exc)
+        return False
+    finally:
+        session.info.pop("skip_firestore_sync", None)
+
+
+def sync_session_and_account(session: Session, session_id: str, user_id: str | None = None) -> bool:
+    """Fetch a single LoginSession and its Account directly from Firestore."""
+    if not FIRESTORE_SYNC_ENABLED or not session_id:
+        return False
+    client = get_firestore_client()
+    if client is None:
+        return False
+    try:
+        sess_snap = client.collection("loginsession").document(session_id).get()
+        if not getattr(sess_snap, "exists", False):
+            return False
+        sess_data = sess_snap.to_dict() or {}
+        if "id" not in sess_data:
+            sess_data["id"] = sess_snap.id
+        uid = user_id or str(sess_data.get("user_id") or "")
+        account_data = None
+        if uid:
+            acc_snap = client.collection("account").document(uid).get()
+            if getattr(acc_snap, "exists", False):
+                account_data = acc_snap.to_dict() or {}
+                if "id" not in account_data:
+                    account_data["id"] = acc_snap.id
+        return _merge_auth_docs(session, account_data, sess_data)
+    except Exception as exc:
+        logger.warning("Firestore session lookup failed: %s", exc)
+        return False
+
+
+def sync_session_by_digest(session: Session, token_digest: str) -> bool:
+    """Fetch a LoginSession matching a refresh token digest and its Account from Firestore."""
+    if not FIRESTORE_SYNC_ENABLED or not token_digest:
+        return False
+    client = get_firestore_client()
+    if client is None:
+        return False
+    try:
+        col = client.collection("loginsession")
+        try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            docs = list(col.where(filter=FieldFilter("digest", "==", token_digest)).limit(1).stream())
+        except Exception:
+            docs = list(col.where("digest", "==", token_digest).limit(1).stream())
+        if not docs:
+            return False
+        sess_snap = docs[0]
+        sess_data = sess_snap.to_dict() or {}
+        if "id" not in sess_data:
+            sess_data["id"] = sess_snap.id
+        uid = str(sess_data.get("user_id") or "")
+        account_data = None
+        if uid:
+            acc_snap = client.collection("account").document(uid).get()
+            if getattr(acc_snap, "exists", False):
+                account_data = acc_snap.to_dict() or {}
+                if "id" not in account_data:
+                    account_data["id"] = acc_snap.id
+        return _merge_auth_docs(session, account_data, sess_data)
+    except Exception as exc:
+        logger.warning("Firestore refresh session lookup failed: %s", exc)
+        return False

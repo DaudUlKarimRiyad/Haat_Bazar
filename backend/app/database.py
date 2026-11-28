@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session as SASession
 from sqlalchemy.pool import NullPool
 from sqlmodel import Session, SQLModel, create_engine
 
-from app.config import DATABASE_URL, FIRESTORE_SYNC_ENABLED, ensure_configured
+from app.config import DATABASE_URL, EPHEMERAL_SQLITE_SYNC, FIRESTORE_SYNC_ENABLED, ensure_configured
 from app import models
 from app.listings.models import ProductListing
 
@@ -86,6 +86,9 @@ def ensure_initialized():
 
 def get_session():
     ensure_initialized()
+    if EPHEMERAL_SQLITE_SYNC:
+        from app.firebase import sync_sql_from_firestore_if_stale
+        sync_sql_from_firestore_if_stale(engine)
     with Session(engine) as session:
         yield session
 

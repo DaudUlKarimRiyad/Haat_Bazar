@@ -10,7 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import update
 from sqlmodel import Session, select
 
-from app.config import JWT_SECRET, PASSWORD_PEPPER, PRODUCTION, ensure_configured
+from app.config import EPHEMERAL_SQLITE_SYNC, FIRESTORE_SYNC_ENABLED, JWT_SECRET, PASSWORD_PEPPER, PRODUCTION, ensure_configured
 from app.database import get_session
 from app.models import Account, Activity, LoginSession, now
 
@@ -90,6 +90,10 @@ def identity(request: Request, db: DB, auth: HTTPAuthorizationCredentials = Depe
     except jwt.InvalidTokenError:
         denied()
     session = db.get(LoginSession, claims["sid"])
+    if FIRESTORE_SYNC_ENABLED and (not session or EPHEMERAL_SQLITE_SYNC):
+        from app.firebase import sync_session_and_account
+        if sync_session_and_account(db, claims["sid"], claims["sub"]):
+            session = db.get(LoginSession, claims["sid"])
     if not session or session.expires <= now() or session.user_id != claims["sub"]:
         denied()
     user = db.get(Account, session.user_id)

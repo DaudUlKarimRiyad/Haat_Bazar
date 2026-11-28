@@ -27,6 +27,7 @@ FIRESTORE_COLLECTION = os.getenv("FIRESTORE_COLLECTION", "product_listings")
 FIRESTORE_SYNC_ENABLED = os.getenv("ENVIRONMENT", "development") != "test" and bool(
     FIREBASE_CREDENTIALS_PATH or FIREBASE_JSON_CONTENT
 )
+EPHEMERAL_SQLITE_SYNC = PRODUCTION and FIRESTORE_SYNC_ENABLED
 
 _default_db = "/tmp/haat_bazar.db" if PRODUCTION else str(ROOT_DIR / "haat_bazar.db")
 DATABASE_URL = os.getenv("DATABASE_URL") or f"sqlite:///{_default_db}"
@@ -39,6 +40,7 @@ if DATABASE_URL.startswith("sqlite:///") and not DATABASE_URL.startswith("sqlite
         DATABASE_URL = f"sqlite:///{'/tmp/' + Path(relative).name if PRODUCTION else ROOT_DIR / relative}"
 if PRODUCTION and DATABASE_URL.startswith("sqlite:///") and not DATABASE_URL.startswith("sqlite:////tmp/") and DATABASE_URL != "sqlite:///:memory:":
     DATABASE_URL = "sqlite:////tmp/haat_bazar.db"
+EPHEMERAL_SQLITE_SYNC = EPHEMERAL_SQLITE_SYNC and DATABASE_URL.startswith("sqlite:")
 if PRODUCTION and not DATABASE_URL.startswith("postgresql+psycopg://") and not FIRESTORE_SYNC_ENABLED:
     CONFIG_ERRORS.append(
         "Set DATABASE_URL to a hosted PostgreSQL connection or configure FIREBASE_CREDENTIALS_JSON for Firestore."

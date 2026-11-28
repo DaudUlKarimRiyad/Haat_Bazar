@@ -493,7 +493,10 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
   const action = useAction()
   const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== ""))
   const base = "/admin/" + resource
-  const view = useRemote<{ items: Row[]; total: number }>(base + "?" + params + "&offset=" + page * 20 + "&limit=20")
+  const queryString = params.toString()
+  const view = useRemote<{ items: Row[]; total: number }>(
+    `${base}?${queryString ? queryString + "&" : ""}offset=${page * 20}&limit=20`
+  )
   const filter = (k: string, v: string) => {
     setFilters({ ...filters, [k]: v })
     setIds([])

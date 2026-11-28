@@ -10,6 +10,7 @@ from sqlmodel import select, func
 from app.access import (COOKIE, COOKIE_PATH, DB, User, audit, ban_denied, client_info, denied, digest,
                         hash_password, issue, new_login, public_account, public_session,
                         revoke_all, verify_password)
+from app.config import EPHEMERAL_SQLITE_SYNC, FIRESTORE_SYNC_ENABLED
 from app.models import Account, Activity, LoginSession, now
 
 router = APIRouter(prefix="/api/v1/auth", tags=["accounts"])
@@ -73,14 +74,23 @@ def login(data: Login, request: Request, response: Response, db: DB):
     audit(db, request, "login", user.id, user.email)
     return new_login(db, response, request, user)
 
+def _lookup_cookie_session(db, token_digest, allow_revoked=False):
+    query = select(LoginSession).where(LoginSession.digest == token_digest, LoginSession.expires > now())
+    if not allow_revoked:
+        query = query.where(LoginSession.revoked == False)
+    return db.exec(query).first()
+
+
 def cookie_session(request, db, allow_revoked=False):
     raw = request.cookies.get(COOKIE)
     if not raw:
         denied()
-    query = select(LoginSession).where(LoginSession.digest == digest(raw), LoginSession.expires > now())
-    if not allow_revoked:
-        query = query.where(LoginSession.revoked == False)
-    session = db.exec(query).first()
+    token_digest = digest(raw)
+    session = _lookup_cookie_session(db, token_digest, allow_revoked)
+    if FIRESTORE_SYNC_ENABLED and (not session or EPHEMERAL_SQLITE_SYNC):
+        from app.firebase import sync_session_by_digest
+        if sync_session_by_digest(db, token_digest):
+            session = _lookup_cookie_session(db, token_digest, allow_revoked)
     if not session:
         denied()
     return session
