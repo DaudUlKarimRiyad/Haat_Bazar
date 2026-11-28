@@ -39,8 +39,11 @@ def update_listing(listing_id: str, data: ListingUpdate, service: GrowerService)
 def delete_listing(listing_id: str, service: GrowerService, db: DB, user: Grower, request: Request):
     item = service.get(listing_id, lock=True)
     shared = db.get(SharedBatch, listing_id)
-    if shared and user.role != ADMIN:
-        group_access(db, user, shared.group_id, OWNER, lock=True)
+    if shared:
+        if user.role != ADMIN:
+            group_access(db, user, shared.group_id, OWNER, lock=True)
+        db.delete(shared)
+        db.flush()
     audit(db, request, "delete", user.id, item.id, item.commodity_name)
     db.delete(item)
     db.commit()

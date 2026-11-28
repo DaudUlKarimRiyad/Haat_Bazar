@@ -207,6 +207,50 @@ def migrate_sql_to_firestore(session: Session) -> dict[str, int]:
     return counts
 
 
+_ACCOUNT_FK_FIELDS: dict[type, tuple[str, ...]] = {
+    LoginSession: ("user_id",),
+    GrowerGroup: ("owner_id",),
+    Member: ("user_id",),
+    ProductListing: ("farmer_id",),
+    SharedBatch: ("assignee",),
+    Order: ("consumer_id",),
+    OrderItem: ("farmer_id",),
+    SalesMemo: ("farmer_id", "created_by"),
+}
+
+
+def _account_priority(data: dict[str, Any]) -> tuple[int, int, str]:
+    uid = str(data.get("id") or "")
+    return (1 if uid.startswith("demo-") else 0, int(data.get("created") or 0), uid)
+
+
+def _prepare_account_docs(docs: list[Any]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Deduplicate Firestore accounts by email, preferring demo accounts and newest signups."""
+    by_email: dict[str, dict[str, Any]] = {}
+    all_valid: list[dict[str, Any]] = []
+    for doc in docs:
+        data = doc.to_dict() or {}
+        if "id" not in data:
+            data["id"] = doc.id
+        email = str(data.get("email") or "").strip().lower()
+        if not email:
+            continue
+        data["email"] = email
+        if data.get("role") == "user":
+            data["role"] = "grower"
+        all_valid.append(data)
+        current = by_email.get(email)
+        if current is None or _account_priority(data) > _account_priority(current):
+            by_email[email] = data
+
+    remap: dict[str, str] = {}
+    for data in all_valid:
+        canonical = by_email[data["email"]]
+        if data["id"] != canonical["id"]:
+            remap[data["id"]] = canonical["id"]
+    return list(by_email.values()), remap
+
+
 def hydrate_sql_from_firestore(session: Session) -> dict[str, int]:
     """Populate an empty SQL database from Firestore collections on startup."""
     if not FIRESTORE_SYNC_ENABLED:
@@ -218,27 +262,46 @@ def hydrate_sql_from_firestore(session: Session) -> dict[str, int]:
         return {}
 
     restored: dict[str, int] = {}
+    account_remap: dict[str, str] = {}
     try:
         session.info["skip_firestore_sync"] = True
         rk = _retry_kwargs()
-        for model, collection in SYNC_MODELS:
-            try:
-                docs = list(client.collection(collection).stream(**rk))
-            except TypeError:
-                docs = list(client.collection(collection).stream())
-            count = 0
-            for doc in docs:
-                data = doc.to_dict() or {}
-                if model is ProductListing and "farmer_id" not in data:
-                    data["farmer_id"] = None
+        with session.no_autoflush:
+            for model, collection in SYNC_MODELS:
                 try:
-                    row = model.model_validate(data)
-                except Exception:
-                    continue
-                session.merge(row)
-                count += 1
-            session.flush()
-            restored[collection] = count
+                    docs = list(client.collection(collection).stream(**rk))
+                except TypeError:
+                    docs = list(client.collection(collection).stream())
+
+                if model is Account:
+                    records, account_remap = _prepare_account_docs(docs)
+                else:
+                    records = []
+                    fk_fields = _ACCOUNT_FK_FIELDS.get(model, ())
+                    for doc in docs:
+                        data = doc.to_dict() or {}
+                        if model is ProductListing and "farmer_id" not in data:
+                            data["farmer_id"] = None
+                        for field in fk_fields:
+                            val = data.get(field)
+                            if isinstance(val, str) and val in account_remap:
+                                data[field] = account_remap[val]
+                        records.append(data)
+
+                count = 0
+                for data in records:
+                    try:
+                        row = model.model_validate(data)
+                    except Exception:
+                        continue
+                    try:
+                        with session.begin_nested():
+                            session.merge(row)
+                            session.flush()
+                        count += 1
+                    except Exception as exc:
+                        logger.warning("Skipping conflicting Firestore doc in %s: %s", collection, exc)
+                restored[collection] = count
         session.commit()
     except Exception as exc:
         session.rollback()

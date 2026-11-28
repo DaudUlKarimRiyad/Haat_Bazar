@@ -15,7 +15,7 @@ from app.access import ADMIN, CONSUMER, GROWER, Admin, DB, audit, public_account
 from app.auth import Input
 from app.groups import delete_group
 from app.listings.models import ProductListing
-from app.models import Account, Activity, GrowerGroup, LoginSession, Order, OrderItem, SalesMemo, now
+from app.models import Account, Activity, GrowerGroup, LoginSession, Order, OrderItem, SalesMemo, SharedBatch, now
 from app.orders import aggregate_grower_sales, serialize_memo, serialize_order
 
 router = APIRouter(prefix="/api/v1/admin", tags=["administration"])
@@ -273,6 +273,10 @@ def moderate(resource: Literal["records", "groups"], data: Selection, admin: Adm
         if resource == "groups":
             delete_group(db, row)
         else:
+            shared = db.get(SharedBatch, row.id)
+            if shared:
+                db.delete(shared)
+                db.flush()
             db.delete(row)
     db.commit()
 
