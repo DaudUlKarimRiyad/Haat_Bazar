@@ -136,7 +136,7 @@ def locked(db, model, ids):
 def status(data: Ban, admin: Admin, request: Request, db: DB):
     rows = locked(db, Account, data.ids)
     if data.banned and any(user.role == ADMIN for user in rows):
-        raise HTTPException(403, "Administrator accounts are protected from bans.")
+        raise HTTPException(403, "Action denied by RBAC: administrator accounts are protected from bans.")
     for user in rows:
         user.banned = data.banned
         user.ban_reason = data.reason if data.banned else ""

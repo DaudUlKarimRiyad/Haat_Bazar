@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Navigate, useLocation } from "react-router"
-import { authenticate, remember, request, updateAccount, useSession, type Account } from "../services/http"
+import { authenticate, consumeAuthNotice, remember, request, updateAccount, useSession, type Account } from "../services/http"
 import { Feedback, useAction, useRemote } from "../components/Remote"
 
 export interface Device { id: string, browser: string, ip: string, created: number, expires: number, revoked: boolean }
@@ -8,6 +8,7 @@ export const when = (seconds: number) => new Date(seconds * 1000).toLocaleString
 
 export function SignIn() {
   const [signup, setSignup] = useState(false)
+  const [authNotice, setAuthNotice] = useState(() => consumeAuthNotice())
   const action = useAction()
   const session = useSession()
   const location = useLocation()
@@ -20,6 +21,7 @@ export function SignIn() {
     <h2 style={{ marginTop: 8 }}>{signup ? "Create an account" : "Sign in"}</h2>
     <form key={String(signup)} onSubmit={e => {
       e.preventDefault()
+      setAuthNotice("")
       const values = Object.fromEntries(new FormData(e.currentTarget))
       action.run(() => authenticate(signup ? "signup" : "login", values))
     }}>
@@ -38,7 +40,7 @@ export function SignIn() {
       <label>Password<input name="password" type="password" required minLength={signup ? 12 : 1} maxLength={256}
         autoComplete={signup ? "new-password" : "current-password"}/></label>
       {signup && <small>Use at least 12 characters.</small>}
-      <Feedback error={action.error}/><button disabled={action.busy}>{signup ? "Create account" : "Sign in"}</button>
+      <Feedback error={action.error || authNotice}/><button disabled={action.busy}>{signup ? "Create account" : "Sign in"}</button>
     </form><button className="secondary" onClick={() => setSignup(!signup)}>{signup ? "Use an existing account" : "Create an account"}</button>
   </main>
 }

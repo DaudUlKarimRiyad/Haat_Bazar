@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react"
+import { Button, Input, Modal, Tag } from "antd"
+import { useEffect, useState, type ReactNode } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { Feedback, useAction, useRemote } from "../components/Remote"
 import { apiService } from "../services/api"
@@ -11,7 +12,7 @@ type Tab = Resource | "transactions" | "memos" | "security"
 type Row = { id: string } & Record<string, string | number | boolean | null>
 
 const columns = {
-  users: ["name", "email", "role", "banned"],
+  users: ["name", "email", "role", "banned", "ban_reason"],
   records: ["commodity_name", "category", "farmer_name", "available_qty_kg", "farmer_unit_price", "is_active"],
   activity: ["time", "event", "actor", "target", "detail", "ip", "browser"],
 }
@@ -22,13 +23,19 @@ const titles: Record<string, string> = {
   available_qty_kg: "Avail (kg)",
   farmer_unit_price: "Price (৳/kg)",
   is_active: "Active",
+  banned: "Status",
+  ban_reason: "Ban Reason",
   ip: "IP address",
 }
+
+const roleDisplay = (role: string) =>
+  role === "grower" ? "Farmer (grower)" : role === "consumer" ? "Customer (consumer)" : "Admin"
 
 const label = (key: string) => titles[key] || key[0].toUpperCase() + key.slice(1).replaceAll("_", " ")
 
 function display(key: string, value: Row[string]) {
   if ((key === "time" || key === "created") && typeof value === "number") return when(value)
+  if (key === "role" && typeof value === "string") return roleDisplay(value)
   if (typeof value === "boolean") return value ? "Yes" : "No"
   return value || "—"
 }
@@ -39,12 +46,14 @@ function Grid({
   select,
   selected,
   users,
+  renderActions,
 }: {
   rows: Row[]
   fields: string[]
   select?: (id: string) => void
   selected?: string[]
   users?: boolean
+  renderActions?: (row: Row) => ReactNode
 }) {
   if (!rows.length) return <p>No matching entries.</p>
   return (
@@ -56,6 +65,7 @@ function Grid({
             {fields.map((f) => (
               <th key={f}>{label(f)}</th>
             ))}
+            {renderActions && <th>Action</th>}
           </tr>
         </thead>
         <tbody>
@@ -73,9 +83,20 @@ function Grid({
               )}
               {fields.map((f) => (
                 <td key={f}>
-                  {users && f === "name" ? <Link to={"/admin/users/" + row.id}>{row.name}</Link> : display(f, row[f])}
+                  {users && f === "name" ? (
+                    <Link to={"/admin/users/" + row.id}>{row.name}</Link>
+                  ) : users && f === "banned" ? (
+                    <Tag color={row.banned ? "red" : "green"}>{row.banned ? "Banned" : "Active"}</Tag>
+                  ) : users && f === "role" ? (
+                    <Tag color={row.role === "admin" ? "gold" : row.role === "grower" ? "green" : "cyan"}>
+                      {roleDisplay(String(row.role || ""))}
+                    </Tag>
+                  ) : (
+                    display(f, row[f])
+                  )}
                 </td>
               ))}
+              {renderActions && <td>{renderActions(row)}</td>}
             </tr>
           ))}
         </tbody>
@@ -467,6 +488,8 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
   const [page, setPage] = useState(0)
   const [ids, setIds] = useState<string[]>([])
   const [reason, setReason] = useState("")
+  const [modalUser, setModalUser] = useState<Row | null>(null)
+  const [modalReason, setModalReason] = useState("")
   const action = useAction()
   const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== ""))
   const base = "/admin/" + resource
@@ -482,14 +505,19 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
       <input value={filters[key] || ""} onChange={(e) => filter(key, e.target.value)} />
     </label>
   )
-  const choice = (key: string, values: string[]) => (
+  const choice = (key: string, values: (string | { label: string; value: string })[]) => (
     <label>
       {label(key)}
       <select value={filters[key] || ""} onChange={(e) => filter(key, e.target.value)}>
         <option value="">All</option>
-        {values.map((v) => (
-          <option key={v}>{v}</option>
-        ))}
+        {values.map((v) => {
+          const item = typeof v === "string" ? { label: v, value: v } : v
+          return (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          )
+        })}
       </select>
     </label>
   )
@@ -499,6 +527,8 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
       setIds([])
       setPage(0)
       setReason("")
+      setModalUser(null)
+      setModalReason("")
       view.reload()
       changed()
     })
@@ -520,7 +550,11 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
         {textFilter("search", "Search")}
         {resource === "users" && (
           <>
-            {choice("role", ["admin", "grower", "consumer"])}
+            {choice("role", [
+              { label: "Admin", value: "admin" },
+              { label: "Farmer (grower)", value: "grower" },
+              { label: "Customer (consumer)", value: "consumer" },
+            ])}
             {choice("status", ["active", "banned"])}
           </>
         )}
@@ -569,6 +603,27 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
                 ? undefined
                 : (id) => setIds(ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id])
             }
+            renderActions={
+              resource === "users"
+                ? (row) =>
+                    row.role === "admin" ? (
+                      <Tag color="gold">Protected</Tag>
+                    ) : (
+                      <Button
+                        size="small"
+                        danger={!row.banned}
+                        type={row.banned ? "default" : "primary"}
+                        disabled={action.busy}
+                        onClick={() => {
+                          setModalUser(row)
+                          setModalReason("")
+                        }}
+                      >
+                        {row.banned ? "Unban" : "Ban"}
+                      </Button>
+                    )
+                : undefined
+            }
           />
           <div className="toolbar">
             <button
@@ -602,13 +657,20 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
             <>
               <label>
                 Reason
-                <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+                <input
+                  value={reason}
+                  placeholder="Required reason to ban or unban..."
+                  onChange={(e) => setReason(e.target.value)}
+                  maxLength={500}
+                />
               </label>
               {[true, false].map((banned) => (
                 <button
                   key={String(banned)}
+                  className={banned ? "danger" : "secondary"}
+                  style={{ marginTop: 0 }}
                   disabled={action.busy || !reason.trim()}
-                  onClick={() => mutate("/status", { ids, reason, banned })}
+                  onClick={() => mutate("/status", { ids, reason: reason.trim(), banned })}
                 >
                   {banned ? "Ban" : "Unban"}
                 </button>
@@ -628,6 +690,48 @@ function Directory({ resource, changed }: { resource: Resource; changed: () => v
           )}
         </div>
       )}
+      <Modal
+        open={Boolean(modalUser)}
+        title={
+          modalUser
+            ? `${modalUser.banned ? "Unban" : "Ban"} ${roleDisplay(String(modalUser.role || ""))}: ${modalUser.name}`
+            : ""
+        }
+        okText={modalUser?.banned ? "Confirm Unban" : "Confirm Ban"}
+        okButtonProps={{
+          danger: Boolean(modalUser && !modalUser.banned),
+          disabled: !modalReason.trim(),
+          loading: action.busy,
+        }}
+        onCancel={() => {
+          setModalUser(null)
+          setModalReason("")
+        }}
+        onOk={() => {
+          if (!modalUser || !modalReason.trim()) return
+          mutate("/status", {
+            ids: [modalUser.id],
+            banned: !modalUser.banned,
+            reason: modalReason.trim(),
+          })
+        }}
+      >
+        {modalUser && (
+          <>
+            <p style={{ marginBottom: 8 }}>
+              Account: <strong>{String(modalUser.email)}</strong>
+            </p>
+            <Input.TextArea
+              rows={3}
+              maxLength={500}
+              value={modalReason}
+              onChange={(e) => setModalReason(e.target.value)}
+              placeholder={`Enter mandatory reason to ${modalUser.banned ? "unban" : "ban"} this account...`}
+            />
+            {action.error && <p role="alert" style={{ marginTop: 10 }}>{action.error}</p>}
+          </>
+        )}
+      </Modal>
     </>
   )
 }
@@ -697,6 +801,7 @@ export function AdminUser() {
   const change = (path: string, method: string, body?: object) =>
     action.run(async () => {
       await request(path, method, body)
+      setReason("")
       detail.reload()
     })
   return (
@@ -704,7 +809,8 @@ export function AdminUser() {
       <Link to="/admin">Administration</Link>
       <h1>{u.name}</h1>
       <p>
-        {u.email} · {u.role} · {u.banned ? "Banned · " + u.ban_reason : "Active"}
+        {u.email} · {roleDisplay(u.role)} ·{" "}
+        <Tag color={u.banned ? "red" : "green"}>{u.banned ? "Banned · " + u.ban_reason : "Active"}</Tag>
       </p>
       <code>{u.id}</code>
       <div className="toolbar">
@@ -736,16 +842,24 @@ export function AdminUser() {
         <button disabled={action.busy} onClick={() => change(base + "/revoke", "POST")}>
           Revoke all sessions
         </button>
-        {u.role !== "admin" && (
+        {u.role === "admin" ? (
+          <Tag color="gold">Protected from ban (Admin RBAC)</Tag>
+        ) : (
           <>
             <label>
               Reason
-              <input value={reason} onChange={(e) => setReason(e.target.value)} />
+              <input
+                value={reason}
+                placeholder="Required reason to ban or unban..."
+                onChange={(e) => setReason(e.target.value)}
+              />
             </label>
             <button
+              className={u.banned ? "secondary" : "danger"}
+              style={{ marginTop: 0 }}
               disabled={action.busy || !reason.trim()}
               onClick={() =>
-                change("/admin/users/status", "POST", { ids: [u.id], banned: !u.banned, reason })
+                change("/admin/users/status", "POST", { ids: [u.id], banned: !u.banned, reason: reason.trim() })
               }
             >
               {u.banned ? "Unban" : "Ban"} account

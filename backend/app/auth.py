@@ -7,7 +7,7 @@ from sqlalchemy import update, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select, func
 
-from app.access import (COOKIE, COOKIE_PATH, DB, User, audit, client_info, denied, digest,
+from app.access import (COOKIE, COOKIE_PATH, DB, User, audit, ban_denied, client_info, denied, digest,
                         hash_password, issue, new_login, public_account, public_session,
                         revoke_all, verify_password)
 from app.models import Account, Activity, LoginSession, now
@@ -62,28 +62,38 @@ def check_attempts(db, request, target, event):
 def login(data: Login, request: Request, response: Response, db: DB):
     check_attempts(db, request, data.email, "failed_login")
     user = db.exec(select(Account).where(Account.email == data.email).with_for_update()).first()
-    if not user or user.banned or not verify_password(data.password, user.password_hash):
+    if not user or not verify_password(data.password, user.password_hash):
         audit(db, request, "failed_login", user.id if user else "", data.email)
         db.commit()
         raise HTTPException(401, "Invalid credentials or unavailable account.")
+    if user.banned:
+        audit(db, request, "failed_login", user.id, data.email, detail="banned")
+        db.commit()
+        ban_denied(user)
     audit(db, request, "login", user.id, user.email)
     return new_login(db, response, request, user)
 
-def cookie_session(request, db):
+def cookie_session(request, db, allow_revoked=False):
     raw = request.cookies.get(COOKIE)
     if not raw:
         denied()
-    session = db.exec(select(LoginSession).where(LoginSession.digest == digest(raw),
-                      LoginSession.revoked == False, LoginSession.expires > now())).first()
+    query = select(LoginSession).where(LoginSession.digest == digest(raw), LoginSession.expires > now())
+    if not allow_revoked:
+        query = query.where(LoginSession.revoked == False)
+    session = db.exec(query).first()
     if not session:
         denied()
     return session
 
 @router.post("/refresh")
 def refresh(request: Request, response: Response, db: DB):
-    session = cookie_session(request, db)
+    session = cookie_session(request, db, allow_revoked=True)
     user = db.get(Account, session.user_id)
-    if not user or user.banned:
+    if not user:
+        denied()
+    if user.banned:
+        ban_denied(user)
+    if session.revoked:
         denied()
     raw = secrets.token_urlsafe(48)
     new_digest = digest(raw)
@@ -152,7 +162,7 @@ def restore(request: Request, response: Response, db: DB):
     try:
         return refresh(request, response, db)
     except HTTPException as exc:
-        if exc.status_code != 401:
+        if exc.status_code not in (401, 403):
             raise
         response.delete_cookie(COOKIE, path=COOKIE_PATH)
         return None

@@ -1,5 +1,5 @@
-import { App as AntApp, ConfigProvider, Spin, theme } from "antd"
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router"
+import { App as AntApp, Button, ConfigProvider, Result, Spin, theme } from "antd"
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router"
 import { lazy, Suspense, useEffect, useState } from "react"
 import { CartProvider } from "./context/CartContext"
 import { useTheme } from "./context/ThemeContext"
@@ -34,8 +34,24 @@ const MemoDetailPage = lazy(() =>
 function Guard({ roles }: { roles?: UserRole[] }) {
   const session = useSession()
   const location = useLocation()
+  const navigate = useNavigate()
   if (!session) return <Navigate to="/signin" replace state={{ from: location.pathname + location.search }}/>
-  if (roles && !roles.includes(session.user.role)) return <Navigate to="/" replace/>
+  if (roles && !roles.includes(session.user.role)) {
+    return (
+      <div className="workspace">
+        <Result
+          status="403"
+          title="403 — Action Denied by RBAC"
+          subTitle={`Your account role (${session.user.role}) does not have permission to access this area (requires: ${roles.join(" or ")}).`}
+          extra={
+            <Button type="primary" onClick={() => navigate("/", { replace: true })}>
+              Back to Home
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
   return <Outlet key={session.user.id}/>
 }
 

@@ -27,6 +27,14 @@ bearer = HTTPBearer(auto_error=False)
 def denied():
     raise HTTPException(401, "Sign in again.", headers={"WWW-Authenticate": "Bearer"})
 
+def ban_denied(user):
+    reason = f" Reason: {user.ban_reason}" if user.ban_reason else ""
+    raise HTTPException(
+        403,
+        f"Action denied by RBAC: account is banned.{reason}",
+        headers={"X-Haat-Banned": "1"},
+    )
+
 def password_bytes(password):
     ensure_configured()
     return hmac.digest(PASSWORD_PEPPER.encode(), password.encode(), "sha256").hex().encode()
@@ -82,10 +90,14 @@ def identity(request: Request, db: DB, auth: HTTPAuthorizationCredentials = Depe
     except jwt.InvalidTokenError:
         denied()
     session = db.get(LoginSession, claims["sid"])
-    if not session or session.revoked or session.expires <= now() or session.user_id != claims["sub"]:
+    if not session or session.expires <= now() or session.user_id != claims["sub"]:
         denied()
     user = db.get(Account, session.user_id)
-    if not user or user.banned or claims["role"] != user.role:
+    if not user:
+        denied()
+    if user.banned:
+        ban_denied(user)
+    if session.revoked or claims["role"] != user.role:
         denied()
     request.state.session_id = session.id
     return user
@@ -94,21 +106,21 @@ User = Annotated[Account, Depends(identity)]
 
 def require_admin(user: User):
     if user.role != ADMIN:
-        raise HTTPException(403, "Administrator access required.")
+        raise HTTPException(403, "Action denied by RBAC: administrator access required.")
     return user
 
 Admin = Annotated[Account, Depends(require_admin)]
 
 def require_grower(user: User):
     if user.role not in (GROWER, ADMIN):
-        raise HTTPException(403, "Grower or administrator access required.")
+        raise HTTPException(403, "Action denied by RBAC: farmer (grower) or administrator access required.")
     return user
 
 Grower = Annotated[Account, Depends(require_grower)]
 
 def require_consumer(user: User):
     if user.role != CONSUMER:
-        raise HTTPException(403, "Consumer account required for checkout.")
+        raise HTTPException(403, "Action denied by RBAC: customer (consumer) account required.")
     return user
 
 Consumer = Annotated[Account, Depends(require_consumer)]

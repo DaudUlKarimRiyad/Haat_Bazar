@@ -69,14 +69,20 @@ def test_admin_actions_exports_security(account):
     promote(other,b,pwd)
     grower, g, pwd = account("Grower")
     assert grower.get(ADMIN+"/users").status_code == 403
+    assert grower.post(ADMIN+"/users/status",json={"ids":[g["id"]],"banned":True,"reason":"Self"}).status_code == 403
     assert admin.put(ADMIN+"/users/"+a["id"]+"/role",json={"role":"grower"}).status_code == 403
     ban = {"ids":[g["id"],b["id"]],"banned":True,"reason":"Review"}
     assert admin.post(ADMIN+"/users/status",json=ban).status_code == 403
     assert grower.get(LISTINGS).status_code == 200
     assert admin.post(ADMIN+"/users/status",json={**ban,"ids":[g["id"]]}).status_code == 204
-    assert grower.get(LISTINGS).status_code == 401
-    assert grower.post(AUTH+"/refresh").status_code == 401
-    assert grower.post(AUTH+"/login",json={"email":g["email"],"password":pwd}).status_code == 401
+    banned_get = grower.get(LISTINGS)
+    assert banned_get.status_code == 403 and banned_get.headers.get("X-Haat-Banned") == "1"
+    assert "Review" in banned_get.json()["detail"]
+    banned_refresh = grower.post(AUTH+"/refresh")
+    assert banned_refresh.status_code == 403 and banned_refresh.headers.get("X-Haat-Banned") == "1"
+    assert grower.post(AUTH+"/login",json={"email":g["email"],"password":"wrong-password"}).status_code == 401
+    banned_login = grower.post(AUTH+"/login",json={"email":g["email"],"password":pwd})
+    assert banned_login.status_code == 403 and banned_login.headers.get("X-Haat-Banned") == "1"
     assert admin.get(ADMIN+"/security").json()["by_account"][0]["value"] == g["email"]
     assert admin.get(ADMIN+"/overview").json()["banned"] == 1
     assert admin.get(ADMIN+"/users?status=banned").json()["total"] == 1

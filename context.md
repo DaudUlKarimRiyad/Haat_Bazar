@@ -12,6 +12,7 @@ This file records the working state and architecture context of the repository s
   2. Applied a frosted-glass (glassmorphism) UI system across all frontend views and fixed navbar/toolbar alignment.
   3. Locked down live Firestore security rules (`allow read, write: if false;` for direct client access), restored `backend/app/firebase.py` with full-database SQL-to-Firestore migration + live commit mirroring + empty-DB startup hydration, and migrated the entire local SQLite database into Firebase Firestore.
   4. Hid the summary statistics bar (`ListingStats`) from consumers (`HomePage/index.tsx`), made Firestore hydration resilient to duplicate emails and orphaned FKs (`backend/app/firebase.py`), and removed the cooperative group / shared-batch system (`backend/app/groups.py`, `GrowerGroup`, `Member`, `SharedBatch`, `frontend/src/pages/Groups.tsx`, and batch terminology) so farmers manage individual product listings directly.
+  5. Added explicit `403` RBAC denial for banned accounts (`X-Haat-Banned: 1` on `identity()`, `login()`, and `refresh()` in `access.py`/`auth.py`), a `403 — Action Denied by RBAC` route guard (`App.tsx`), automatic banned-session logout + `/signin` notice (`http.ts`, `Account.tsx`), and inline Ban/Unban row actions & reason modal in `Admin.tsx` for both farmers (`grower`) and customers (`consumer`), keeping banned farmers' active products purchasable unless moderated.
 
 ## Implemented state (3-role system, checkout, receipts & memos)
 

@@ -16,7 +16,8 @@ app = FastAPI(title="Haat_Bazar API", version="2.0", docs_url="/api/docs",
               openapi_url="/api/openapi.json", redoc_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_credentials=True,
                    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-                   allow_headers=["Authorization", "Content-Type"])
+                   allow_headers=["Authorization", "Content-Type"],
+                   expose_headers=["X-Haat-Banned"])
 
 @app.middleware("http")
 async def secure_response(request: Request, call_next):

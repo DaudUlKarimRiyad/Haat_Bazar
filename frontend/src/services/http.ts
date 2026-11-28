@@ -17,10 +17,16 @@ interface Login {
 }
 
 let session: Login | null = null
+let authNotice = ""
 const listeners = new Set<() => void>()
 export function remember(value: Login | null) {
   session = value
   listeners.forEach(listener => listener())
+}
+export function consumeAuthNotice() {
+  const msg = authNotice
+  authNotice = ""
+  return msg
 }
 export function updateAccount(user: Account) {
   if (session) remember({ ...session, user })
@@ -65,6 +71,7 @@ export function restore() {
 export async function authenticate(path: "signup" | "login", values: object) {
   const res = await send("/auth/" + path, "POST", values)
   if (!res.ok) throw await error(res)
+  authNotice = ""
   remember(await res.json())
 }
 export async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -77,7 +84,17 @@ export async function request<T>(path: string, method = "GET", body?: unknown): 
       if (res.status === 401) remember(null)
     }
   }
-  if (!res.ok) throw await error(res)
+  if (!res.ok) {
+    const err = await error(res)
+    if (
+      res.status === 403 &&
+      (res.headers.get("X-Haat-Banned") === "1" || err.message.toLowerCase().includes("account is banned"))
+    ) {
+      authNotice = err.message
+      remember(null)
+    }
+    throw err
+  }
   if (res.status === 204) return undefined as T
   if (res.headers.get("content-type")?.includes("text/csv")) return await res.blob() as T
   return await res.json()

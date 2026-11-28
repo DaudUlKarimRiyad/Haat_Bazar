@@ -180,3 +180,77 @@ def test_consumer_checkout_moq_receipts_and_admin_memos(account):
     assert admin.put(f"{ADMIN}/users/{g2['id']}/role", json={"role": "consumer"}).status_code == 204
     assert admin.delete(f"{ADMIN}/memos/{memo_id}").status_code == 204
     assert len(grower1.get(MEMOS).json()) == 1
+
+
+def test_banning_farmer_and_customer_with_rbac_denials(account):
+    farmer, f_user, f_pwd = account("FarmerBan", role="grower")
+    customer, c_user, c_pwd = account("CustomerBan", role="consumer")
+    active_customer, _, _ = account("ActiveCustomer", role="consumer")
+    admin, a_user, a_pwd = account("BanAdmin", role="grower")
+    promote_admin(admin, a_user, a_pwd)
+
+    product = farmer.post(LISTINGS, json=listing_payload(
+        commodity_name="Ban Test Mango",
+        category="Fruits",
+        available_qty_kg=40.0,
+        total_yield_kg=40.0,
+        farmer_unit_price=60.0,
+        b2c_moq_kg=2.0,
+        b2b_moq_kg=20.0,
+    )).json()
+
+    # Non-admins and admin self-ban attempts are denied by RBAC (403)
+    assert customer.post(ADMIN + "/users/status", json={"ids": [f_user["id"]], "banned": True, "reason": "Nope"}).status_code == 403
+    assert farmer.post(ADMIN + "/users/status", json={"ids": [c_user["id"]], "banned": True, "reason": "Nope"}).status_code == 403
+    assert admin.post(ADMIN + "/users/status", json={"ids": [a_user["id"]], "banned": True, "reason": "Self"}).status_code == 403
+
+    # Admin bans both farmer and customer
+    res = admin.post(ADMIN + "/users/status", json={
+        "ids": [f_user["id"], c_user["id"]],
+        "banned": True,
+        "reason": "Policy violation",
+    })
+    assert res.status_code == 204
+
+    # Banned customer is denied with 403 across actions and login
+    checkout_denied = customer.post(ORDERS, json={"items": [{"listing_id": product["id"], "quantity_kg": 5.0}]})
+    assert checkout_denied.status_code == 403 and checkout_denied.headers.get("X-Haat-Banned") == "1"
+    assert customer.get(ORDERS).status_code == 403
+    assert customer.post(AUTH + "/login", json={"email": c_user["email"], "password": c_pwd}).status_code == 403
+
+    # Banned farmer is denied with 403 across product CRUD, sales, memos, and login
+    assert farmer.post(LISTINGS, json=listing_payload()).status_code == 403
+    assert farmer.patch(f"{LISTINGS}/{product['id']}", json={"farmer_unit_price": 70.0}).status_code == 403
+    assert farmer.delete(f"{LISTINGS}/{product['id']}").status_code == 403
+    assert farmer.get(ORDERS + "/sales/grower").status_code == 403
+    assert farmer.get(MEMOS).status_code == 403
+    farmer_login_denied = farmer.post(AUTH + "/login", json={"email": f_user["email"], "password": f_pwd})
+    assert farmer_login_denied.status_code == 403 and "Policy violation" in farmer_login_denied.json()["detail"]
+
+    # Banned farmer's existing active product remains purchasable unless admin deletes it
+    active_buy = active_customer.post(ORDERS, json={
+        "items": [{"listing_id": product["id"], "quantity_kg": 5.0}],
+        "order_tier": "B2C",
+        "fulfillment_type": "pickup",
+    })
+    assert active_buy.status_code == 201
+
+    # Unban both accounts and verify restored role access + cross-role RBAC denials
+    assert admin.post(ADMIN + "/users/status", json={
+        "ids": [f_user["id"], c_user["id"]],
+        "banned": False,
+        "reason": "Cleared",
+    }).status_code == 204
+
+    f_login = farmer.post(AUTH + "/login", json={"email": f_user["email"], "password": f_pwd})
+    assert f_login.status_code == 200
+    farmer.headers["Authorization"] = "Bearer " + f_login.json()["access_token"]
+    assert farmer.patch(f"{LISTINGS}/{product['id']}", json={"farmer_unit_price": 65.0}).status_code == 200
+    assert farmer.post(ORDERS, json={"items": [{"listing_id": product["id"], "quantity_kg": 5.0}]}).status_code == 403
+    assert farmer.get(ADMIN + "/users").status_code == 403
+
+    c_login = customer.post(AUTH + "/login", json={"email": c_user["email"], "password": c_pwd})
+    assert c_login.status_code == 200
+    customer.headers["Authorization"] = "Bearer " + c_login.json()["access_token"]
+    assert customer.post(ORDERS, json={"items": [{"listing_id": product["id"], "quantity_kg": 5.0}]}).status_code == 201
+    assert customer.post(LISTINGS, json=listing_payload()).status_code == 403
